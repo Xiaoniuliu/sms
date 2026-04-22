@@ -1,0 +1,121 @@
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --font-size: 16px;
+  --background: #f6f4fb;
+  --foreground: #241d3a;
+  --card: #ffffff;
+  --card-foreground: #241d3a;
+  --popover: #ffffff;
+  --popover-foreground: #241d3a;
+  --primary: #5d2dd4;
+  --primary-foreground: #ffffff;
+  --primary-ink: #321465;
+  --primary-soft: #efe9ff;
+  --primary-muted: #f7f3ff;
+  --secondary: #f3effc;
+  --secondary-foreground: #352a52;
+  --muted: #f5f1fb;
+  --muted-foreground: #746c8e;
+  --accent: #f59a23;
+  --accent-foreground: #4f2d05;
+  --destructive: #d92d57;
+  --destructive-foreground: #ffffff;
+  --success: #1fa971;
+  --success-foreground: #ffffff;
+  --warning: #e58a1f;
+  --warning-foreground: #ffffff;
+  --border: rgba(78, 54, 145, 0.12);
+  --input: transparent;
+  --input-background: #ffffff;
+  --ring: rgba(93, 45, 212, 0.36);
+  --radius: 1rem;
+  --surface-subtle: #fdfcff;
+  --surface-muted: #f3effc;
+  --surface-strong: #ebe4fb;
+  --sidebar: #fcfbff;
+  --sidebar-foreground: #2d2543;
+  --sidebar-primary: #5d2dd4;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f1ebff;
+  --sidebar-accent-foreground: #321465;
+  --sidebar-border: rgba(78, 54, 145, 0.1);
+  --sidebar-ring: rgba(93, 45, 212, 0.28);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-muted: var(--primary-muted);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-input-background: var(--input-background);
+  --color-ring: var(--ring);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-strong: var(--surface-strong);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/40;
+    box-sizing: border-box;
+  }
+
+  html {
+    font-size: var(--font-size);
+  }
+
+  body {
+    margin: 0;
+    font-family:
+      "SF Pro Display",
+      "PingFang SC",
+      "Microsoft YaHei",
+      "Segoe UI",
+      sans-serif;
+    background:
+      radial-gradient(circle at top left, rgba(93, 45, 212, 0.08), transparent 28%),
+      linear-gradient(180deg, #f9f7ff 0%, #f6f4fb 48%, #f3f1fa 100%);
+    @apply text-foreground;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}

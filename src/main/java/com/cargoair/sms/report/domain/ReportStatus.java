@@ -1,0 +1,17 @@
+package com.cargoair.sms.report.domain;
+
+public enum ReportStatus {
+    DRAFT,
+    SUBMITTED,
+    UNDER_REVIEW,
+    DEPT_ASSIGNED,
+    INTERNAL_DISPATCHED,
+    PLAN_PENDING_APPROVAL,
+    IMPLEMENTING,
+    COMPLETION_PENDING_APPROVAL,
+    PENDING_VERIFICATION,
+    CLOSED,
+    VOIDED,
+    ASSIGNED,
+    RECTIFYING
+}

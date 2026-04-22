@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: cargo-air-sms
+  profiles:
+    default: local
+  datasource:
+    url: jdbc:h2:mem:sms-${random.uuid};MODE=MySQL;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+  sql:
+    init:
+      mode: always
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+sms:
+  dingtalk:
+    enabled: true
+    mock-enabled: true
+    mock-prefix: "mock:"
+    app-key: replace-with-real-app-key
+    app-secret: replace-with-real-app-secret
+    callback-token: replace-with-real-callback-token
+  storage:
+    attachment-root: data/attachments
