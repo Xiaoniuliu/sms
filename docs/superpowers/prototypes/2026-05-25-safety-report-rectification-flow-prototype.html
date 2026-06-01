@@ -1,0 +1,1666 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SMS 安全报告与整改闭环流程原型</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-soft: #f9fafb;
+      --line: #d7dde5;
+      --line-strong: #aab4c3;
+      --text: #182230;
+      --muted: #5f6d7e;
+      --subtle: #8492a6;
+      --brand: #0f766e;
+      --brand-soft: #e7f5f3;
+      --info: #1d4ed8;
+      --info-soft: #e8f0ff;
+      --warn: #b7791f;
+      --warn-soft: #fff7df;
+      --danger: #b42318;
+      --danger-soft: #fff0ee;
+      --ok: #087443;
+      --ok-soft: #e9f8ef;
+      --shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+      --radius: 8px;
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+    }
+
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 16px 24px;
+    }
+
+    .title-stack h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .title-stack p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .header-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--muted);
+      white-space: nowrap;
+      font-size: 12px;
+    }
+
+    .pill.strong {
+      border-color: #99d6ce;
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-weight: 600;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 246px minmax(0, 1fr);
+      gap: 18px;
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 18px 24px 36px;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 84px;
+      align-self: start;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .sidebar-title {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      font-weight: 650;
+      color: var(--text);
+    }
+
+    .nav-list {
+      display: grid;
+      gap: 2px;
+      padding: 8px;
+    }
+
+    .nav-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      min-height: 38px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      text-align: left;
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+
+    .nav-link:hover,
+    .nav-link.active {
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-weight: 650;
+    }
+
+    .main {
+      min-width: 0;
+      display: grid;
+      gap: 18px;
+    }
+
+    .section {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface-soft);
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .section-head p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .section-body {
+      padding: 18px 20px 22px;
+    }
+
+    .note-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+    }
+
+    .legend-dot.decision { background: var(--warn-soft); border-color: #e4b86a; }
+    .legend-dot.external { background: var(--info-soft); border-color: #8cb4ff; }
+    .legend-dot.reject { background: var(--danger-soft); border-color: #f0a19a; }
+    .legend-dot.close { background: var(--ok-soft); border-color: #76c79a; }
+
+    .flow-canvas {
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .flow-row {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(156px, 1fr));
+      gap: 10px;
+      min-width: 980px;
+      align-items: stretch;
+      margin-bottom: 12px;
+    }
+
+    .flow-row.rectification {
+      grid-template-columns: repeat(8, minmax(154px, 1fr));
+      min-width: 1260px;
+    }
+
+    .flow-node {
+      position: relative;
+      min-height: 86px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 10px 12px;
+    }
+
+    .flow-node::after {
+      content: "→";
+      position: absolute;
+      right: -10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--line-strong);
+      font-weight: 700;
+    }
+
+    .flow-node.no-arrow::after,
+    .flow-node.branch::after {
+      display: none;
+    }
+
+    .flow-node h3 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .flow-node p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .flow-node .owner {
+      display: inline-flex;
+      margin-top: 8px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #eef2f7;
+      color: #42526b;
+      font-size: 11px;
+    }
+
+    .flow-node.decision {
+      background: var(--warn-soft);
+      border-color: #e4b86a;
+    }
+
+    .flow-node.external {
+      background: var(--info-soft);
+      border-color: #8cb4ff;
+    }
+
+    .flow-node.reject {
+      background: var(--danger-soft);
+      border-color: #f0a19a;
+    }
+
+    .flow-node.close {
+      background: var(--ok-soft);
+      border-color: #76c79a;
+    }
+
+    .branch-list {
+      display: grid;
+      gap: 8px;
+      min-width: 980px;
+      grid-template-columns: repeat(4, minmax(180px, 1fr));
+      margin: 6px 0 16px;
+    }
+
+    .branch-item {
+      border: 1px dashed var(--line-strong);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .branch-item strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(360px, 0.92fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .prototype-shell {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .proto-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface-soft);
+    }
+
+    .proto-title h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+    }
+
+    .proto-title p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .filter-bar,
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .field {
+      display: grid;
+      gap: 4px;
+      min-width: 150px;
+      flex: 1 1 150px;
+    }
+
+    .field label {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .field input,
+    .field select,
+    .field textarea {
+      width: 100%;
+      min-height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      padding: 6px 9px;
+    }
+
+    .toolbar {
+      justify-content: space-between;
+      align-items: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 800px;
+    }
+
+    th,
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+      font-size: 13px;
+    }
+
+    th {
+      background: #f3f6fa;
+      color: var(--muted);
+      font-weight: 650;
+      white-space: nowrap;
+    }
+
+    tr.selected td {
+      background: #f7fbfb;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted);
+      white-space: nowrap;
+      font-size: 12px;
+    }
+
+    .status.info { border-color: #a8c4ff; background: var(--info-soft); color: var(--info); }
+    .status.warn { border-color: #efcb75; background: var(--warn-soft); color: var(--warn); }
+    .status.ok { border-color: #89d2a4; background: var(--ok-soft); color: var(--ok); }
+    .status.danger { border-color: #f0a19a; background: var(--danger-soft); color: var(--danger); }
+
+    .action-cell {
+      display: flex;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 32px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      padding: 0 10px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .btn:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    .btn.primary {
+      border-color: var(--brand);
+      background: var(--brand);
+      color: #fff;
+    }
+
+    .btn.danger {
+      border-color: var(--danger);
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .btn.ghost {
+      background: transparent;
+    }
+
+    .side-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      z-index: 60;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      width: min(720px, 100vw);
+      height: 100vh;
+      border-left: 1px solid var(--line);
+      background: var(--surface);
+      box-shadow: -20px 0 36px rgba(15, 23, 42, 0.16);
+      transform: translateX(105%);
+      transition: transform 0.18s ease;
+    }
+
+    .side-drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      background: rgba(15, 23, 42, 0.28);
+    }
+
+    .drawer-backdrop.open {
+      display: block;
+    }
+
+    .drawer-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface-soft);
+    }
+
+    .drawer-head h3 {
+      margin: 0;
+      font-size: 17px;
+    }
+
+    .drawer-head p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .drawer-body {
+      min-height: 0;
+      overflow: auto;
+      padding: 18px 20px;
+    }
+
+    .drawer-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 20px;
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .detail-item {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 9px 10px;
+      background: var(--surface-soft);
+    }
+
+    .detail-item span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .detail-item strong {
+      display: block;
+      margin-top: 2px;
+      font-weight: 650;
+      color: var(--text);
+    }
+
+    .form-section {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+
+    .form-section h4 {
+      margin: 0;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface-soft);
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .form-section .form-body {
+      display: grid;
+      gap: 10px;
+      padding: 12px;
+    }
+
+    .check-row {
+      display: grid;
+      gap: 8px;
+    }
+
+    .check-row label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+    }
+
+    .upload-box {
+      border: 1px dashed var(--line-strong);
+      border-radius: 6px;
+      padding: 12px;
+      background: #fbfcfe;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .timeline {
+      display: grid;
+      gap: 8px;
+    }
+
+    .timeline-item {
+      display: grid;
+      grid-template-columns: 112px minmax(0, 1fr);
+      gap: 10px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 8px;
+    }
+
+    .timeline-item:last-child {
+      border-bottom: 0;
+    }
+
+    .timeline-time {
+      color: var(--subtle);
+      font-size: 12px;
+    }
+
+    .timeline-main strong {
+      display: block;
+      font-size: 13px;
+    }
+
+    .timeline-main span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .role-switch {
+      display: grid;
+      gap: 12px;
+    }
+
+    .role-output {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface-soft);
+      padding: 14px;
+    }
+
+    .role-output h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
+    }
+
+    .role-output ul,
+    .rules ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .role-output li,
+    .rules li {
+      margin: 5px 0;
+    }
+
+    .role-table {
+      min-width: 960px;
+    }
+
+    .acceptance-list {
+      display: grid;
+      gap: 8px;
+      counter-reset: step;
+    }
+
+    .acceptance-step {
+      display: grid;
+      grid-template-columns: 42px minmax(0, 1fr);
+      gap: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 12px;
+      counter-increment: step;
+    }
+
+    .acceptance-step::before {
+      content: counter(step);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-weight: 700;
+    }
+
+    .acceptance-step strong {
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .acceptance-step span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .rules {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .rule-panel {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 13px;
+      background: var(--surface-soft);
+    }
+
+    .rule-panel h3 {
+      margin: 0 0 8px;
+      font-size: 14px;
+    }
+
+    .muted {
+      color: var(--muted);
+    }
+
+    .hide {
+      display: none !important;
+    }
+
+    @media (max-width: 980px) {
+      .header-inner,
+      .layout {
+        padding-left: 14px;
+        padding-right: 14px;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        position: static;
+      }
+
+      .nav-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .two-col,
+      .rules {
+        grid-template-columns: 1fr;
+      }
+
+      .detail-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="title-stack">
+        <h1>SMS 安全报告与整改闭环流程原型</h1>
+        <p>展示报告初审分流、独立整改模块、角色按钮、附件硬规则和追求目标验收点击路径。</p>
+      </div>
+      <div class="header-meta">
+        <span class="pill strong">本期固定：cargo.supervisor 兼报告提交人和普通责任人</span>
+        <span class="pill">9 个业务点击角色</span>
+        <span class="pill">MySQL 验收基线</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-title">原型导航</div>
+      <div class="nav-list">
+        <button class="nav-link active" data-target="overview">总览</button>
+        <button class="nav-link" data-target="report-flow">报告流程</button>
+        <button class="nav-link" data-target="rectification-flow">整改闭环</button>
+        <button class="nav-link" data-target="workbench">工作台交互</button>
+        <button class="nav-link" data-target="roles">角色与按钮</button>
+        <button class="nav-link" data-target="acceptance">验收点击</button>
+        <button class="nav-link" data-target="rules">硬规则</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <section id="overview" class="section">
+        <div class="section-head">
+          <div>
+            <h2>一、整体流程总览</h2>
+            <p>自愿报告只负责提交、初审、启动下游模块和责任分发；需要整改时统一进入独立整改模块。</p>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><span class="legend-dot"></span>普通节点</span>
+            <span class="legend-item"><span class="legend-dot decision"></span>判断节点</span>
+            <span class="legend-item"><span class="legend-dot external"></span>转其他模块</span>
+            <span class="legend-item"><span class="legend-dot close"></span>关闭归档</span>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="flow-canvas">
+            <div class="flow-row">
+              <div class="flow-node">
+                <h3>提交报告</h3>
+                <p>自愿报告提交，附件随报告进入流程。</p>
+                <span class="owner">报告提交人：cargo.supervisor</span>
+              </div>
+              <div class="flow-node">
+                <h3>信息管理员初审</h3>
+                <p>判断有效性，并决定是否启动下游模块。</p>
+                <span class="owner">信息管理员</span>
+              </div>
+              <div class="flow-node decision branch">
+                <h3>初审分流判断</h3>
+                <p>无效关闭；有效后判断三项启动；三项均否则分派责任。</p>
+                <span class="owner">信息管理员</span>
+              </div>
+              <div class="flow-node">
+                <h3>责任分发</h3>
+                <p>选择责任部门、系统接口人、处室负责人。</p>
+                <span class="owner">信息管理员</span>
+              </div>
+              <div class="flow-node external">
+                <h3>创建整改来源</h3>
+                <p>通过统一入口创建整改任务，不复制整改流程。</p>
+                <span class="owner">报告模块适配器</span>
+              </div>
+              <div class="flow-node no-arrow">
+                <h3>进入整改模块</h3>
+                <p>后续计划、审批、再认证、关闭都由整改模块承接。</p>
+                <span class="owner">整改模块</span>
+              </div>
+            </div>
+            <div class="branch-list">
+              <div class="branch-item">
+                <strong>无效</strong>
+                填写原因，关闭归档自愿报告。
+              </div>
+              <div class="branch-item">
+                <strong>启动强制报告</strong>
+                转系统强制报告模块，自愿报告关闭归档。
+              </div>
+              <div class="branch-item">
+                <strong>启动风险评估</strong>
+                转风险评估模块，自愿报告关闭归档。
+              </div>
+              <div class="branch-item">
+                <strong>启动事件调查</strong>
+                转事件调查模块，自愿报告关闭归档。
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="report-flow" class="section">
+        <div class="section-head">
+          <div>
+            <h2>二、报告初审与转模块流程</h2>
+            <p>这里展示报告中心的前端动作边界。整改闭环不嵌入报告详情。</p>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="flow-canvas">
+            <div class="flow-row">
+              <div class="flow-node">
+                <h3>报告提交</h3>
+                <p>提交自愿报告，可上传报告提交附件。</p>
+                <span class="owner">cargo.supervisor</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>是否有效</h3>
+                <p>无效必须填写原因；有效进入三项启动判断。</p>
+                <span class="owner">信息管理员</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>是否启动强制报告</h3>
+                <p>是：创建关联强制报告；否：继续判断风险/事件。</p>
+                <span class="owner">信息管理员</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>是否启动风险评估</h3>
+                <p>是：创建关联风险评估；否：继续判断事件。</p>
+                <span class="owner">信息管理员</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>是否启动事件调查</h3>
+                <p>是：创建关联事件调查；否：责任分发。</p>
+                <span class="owner">信息管理员</span>
+              </div>
+              <div class="flow-node no-arrow">
+                <h3>三项均否</h3>
+                <p>分派责任部门、系统接口人、处室负责人，转整改模块。</p>
+                <span class="owner">信息管理员</span>
+              </div>
+            </div>
+            <div class="branch-list">
+              <div class="branch-item">
+                <strong>无效路径</strong>
+                按钮：提交初审。结果：自愿报告关闭归档。
+              </div>
+              <div class="branch-item">
+                <strong>强制报告路径</strong>
+                按钮：提交初审。结果：生成强制报告待补齐表单。
+              </div>
+              <div class="branch-item">
+                <strong>风险/事件路径</strong>
+                按钮：提交初审。结果：生成对应模块业务单据。
+              </div>
+              <div class="branch-item">
+                <strong>整改路径</strong>
+                按钮：确认分发并创建整改。结果：整改任务待系统接口人接收。
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="rectification-flow" class="section">
+        <div class="section-head">
+          <div>
+            <h2>三、独立整改模块闭环</h2>
+            <p>整改模块可被报告、审核、事件、风险等来源复用。退回路径固定，不由前端自由拼接。</p>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="flow-canvas">
+            <div class="flow-row rectification">
+              <div class="flow-node">
+                <h3>接收来源</h3>
+                <p>确认是否本系统责任问题。</p>
+                <span class="owner">系统接口人</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>责任判断</h3>
+                <p>否：回到责任重新分发；是：内部分派。</p>
+                <span class="owner">系统接口人</span>
+              </div>
+              <div class="flow-node">
+                <h3>内部分派</h3>
+                <p>指派普通责任人。</p>
+                <span class="owner">系统接口人</span>
+              </div>
+              <div class="flow-node">
+                <h3>提交整改计划</h3>
+                <p>填写计划，可上传整改计划附件。</p>
+                <span class="owner">普通责任人</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>审批计划</h3>
+                <p>驳回回到提交计划；通过进入安全处室审批。</p>
+                <span class="owner">处室负责人</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>安全处室审批计划</h3>
+                <p>驳回回到提交计划；通过进入实施。</p>
+                <span class="owner">安全处室负责人</span>
+              </div>
+              <div class="flow-node">
+                <h3>整改实施</h3>
+                <p>执行整改，准备结果与证据。</p>
+                <span class="owner">普通责任人</span>
+              </div>
+              <div class="flow-node no-arrow">
+                <h3>提交结果与证据</h3>
+                <p>上传整改结果附件。</p>
+                <span class="owner">普通责任人</span>
+              </div>
+            </div>
+            <div class="flow-row rectification">
+              <div class="flow-node decision">
+                <h3>审批完工</h3>
+                <p>驳回回到整改实施；通过进入系统接口判断。</p>
+                <span class="owner">处室负责人</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>系统接口人判断</h3>
+                <p>不通过回到完工审批；通过进入系统负责人审批。</p>
+                <span class="owner">系统接口人</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>系统负责人审批</h3>
+                <p>驳回回到整改实施；通过进入安全系统接口人分发。</p>
+                <span class="owner">系统负责人</span>
+              </div>
+              <div class="flow-node">
+                <h3>分发指派</h3>
+                <p>选择安全审计员进行再认证。</p>
+                <span class="owner">安全系统接口人</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>安全审计员再认证</h3>
+                <p>驳回回到系统接口人判断；通过进入处室审批。</p>
+                <span class="owner">安全审计员</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>处室负责人审批</h3>
+                <p>驳回回到安全审计员；通过进入关闭审批。</p>
+                <span class="owner">处室负责人</span>
+              </div>
+              <div class="flow-node decision">
+                <h3>系统负责人关闭审批</h3>
+                <p>驳回回到安全审计员；通过关闭归档。</p>
+                <span class="owner">系统负责人</span>
+              </div>
+              <div class="flow-node close no-arrow">
+                <h3>关闭归档</h3>
+                <p>整改完成，来源模块同步关闭状态。</p>
+                <span class="owner">整改模块</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="workbench" class="section">
+        <div class="section-head">
+          <div>
+            <h2>四、工作台交互原型</h2>
+            <p>点击表格中的“查看”或“处理”按钮，右侧会打开示例抽屉；点击表格行只选中。</p>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="two-col">
+            <div class="prototype-shell">
+              <div class="proto-header">
+                <div class="proto-title">
+                  <h3>整改任务台</h3>
+                  <p>表格优先、筛选保留、抽屉处理短动作。</p>
+                </div>
+                <span class="status info">示例原型</span>
+              </div>
+              <div class="filter-bar">
+                <div class="field">
+                  <label>关键字</label>
+                  <input value="RT-202605-0308" aria-label="关键字" />
+                </div>
+                <div class="field">
+                  <label>当前阶段</label>
+                  <select aria-label="当前阶段">
+                    <option>全部阶段</option>
+                    <option>待系统接口人接收</option>
+                    <option>待安全审计员再认证</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>来源模块</label>
+                  <select aria-label="来源模块">
+                    <option>全部来源</option>
+                    <option>自愿报告</option>
+                    <option>审核问题</option>
+                    <option>事件调查</option>
+                    <option>风险评估</option>
+                  </select>
+                </div>
+              </div>
+              <div class="toolbar">
+                <span>共 3 条，当前选中 RT-202605-0308</span>
+                <button class="btn ghost" type="button">刷新</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>整改编号</th>
+                      <th>来源</th>
+                      <th>当前阶段</th>
+                      <th>处理人</th>
+                      <th>更新时间</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="selected" data-selectable-row>
+                      <td>RT-202605-0308</td>
+                      <td>自愿报告 SR-202605-0512</td>
+                      <td><span class="status warn">待系统接口人接收</span></td>
+                      <td>李明 / cargo.contact</td>
+                      <td>2026-05-25 10:18</td>
+                      <td class="action-cell">
+                        <button class="btn" type="button" data-drawer="detail">查看</button>
+                        <button class="btn primary" type="button" data-drawer="accept">处理</button>
+                      </td>
+                    </tr>
+                    <tr data-selectable-row>
+                      <td>RT-202605-0309</td>
+                      <td>审核问题 AF-202605-0091</td>
+                      <td><span class="status info">待安全审计员再认证</span></td>
+                      <td>周安全 / safety.auditor</td>
+                      <td>2026-05-25 11:02</td>
+                      <td class="action-cell">
+                        <button class="btn" type="button" data-drawer="detail">查看</button>
+                        <button class="btn primary" type="button" data-drawer="audit">处理</button>
+                      </td>
+                    </tr>
+                    <tr data-selectable-row>
+                      <td>RT-202605-0310</td>
+                      <td>风险评估 RK-202605-0044</td>
+                      <td><span class="status ok">待系统负责人关闭审批</span></td>
+                      <td>王经理 / cargo.manager</td>
+                      <td>2026-05-25 11:36</td>
+                      <td class="action-cell">
+                        <button class="btn" type="button" data-drawer="detail">查看</button>
+                        <button class="btn primary" type="button" data-drawer="close">处理</button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="role-switch">
+              <div class="field">
+                <label>切换业务角色查看按钮</label>
+                <select id="roleSelect">
+                  <option value="reporter">报告提交人 / cargo.supervisor</option>
+                  <option value="infoAdmin">信息管理员 / sms.admin</option>
+                  <option value="systemContact">系统接口人 / cargo.contact</option>
+                  <option value="owner">普通责任人 / cargo.supervisor</option>
+                  <option value="officeLead">处室负责人 / cargo.officelead</option>
+                  <option value="safetyOfficeLead">安全处室负责人 / safety.officelead</option>
+                  <option value="systemOwner">系统负责人 / cargo.manager</option>
+                  <option value="safetyContact">安全系统接口人 / safety.contact</option>
+                  <option value="safetyAuditor">安全审计员 / safety.auditor</option>
+                </select>
+              </div>
+              <div id="roleOutput" class="role-output"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="roles" class="section">
+        <div class="section-head">
+          <div>
+            <h2>五、角色、账号与按钮矩阵</h2>
+            <p>正式验收按业务角色逐个点击。`cargo.supervisor` 固定兼任报告提交人和普通责任人。</p>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="table-wrap">
+            <table class="role-table">
+              <thead>
+                <tr>
+                  <th>业务角色</th>
+                  <th>建议账号</th>
+                  <th>入口页面</th>
+                  <th>主要按钮</th>
+                  <th>边界</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>报告提交人</td>
+                  <td>cargo.supervisor</td>
+                  <td>自愿报告</td>
+                  <td>提交报告</td>
+                  <td>只提交报告，不处理初审。</td>
+                </tr>
+                <tr>
+                  <td>信息管理员</td>
+                  <td>sms.admin</td>
+                  <td>报告中心</td>
+                  <td>初审、责任分发、补齐强制报告</td>
+                  <td>不承接整改闭环动作。</td>
+                </tr>
+                <tr>
+                  <td>系统接口人</td>
+                  <td>cargo.contact</td>
+                  <td>部门处理台</td>
+                  <td>接收、退回重新分发、内部分派、系统接口判断</td>
+                  <td>非本系统责任回责任分发，不回初审。</td>
+                </tr>
+                <tr>
+                  <td>普通责任人</td>
+                  <td>cargo.supervisor</td>
+                  <td>整改任务台</td>
+                  <td>提交计划、提交结果</td>
+                  <td>不做审批，不做再认证。</td>
+                </tr>
+                <tr>
+                  <td>处室负责人</td>
+                  <td>cargo.officelead</td>
+                  <td>部门处理台</td>
+                  <td>审批计划、审批完工、再认证后审批</td>
+                  <td>系统负责人不能替代默认处室审批。</td>
+                </tr>
+                <tr>
+                  <td>安全处室负责人</td>
+                  <td>safety.officelead</td>
+                  <td>安全侧处理</td>
+                  <td>审批安全计划</td>
+                  <td>位于处室负责人计划审批之后。</td>
+                </tr>
+                <tr>
+                  <td>系统负责人</td>
+                  <td>cargo.manager</td>
+                  <td>部门处理台</td>
+                  <td>系统负责人审批、关闭审批</td>
+                  <td>不作为默认计划/完工审批人。</td>
+                </tr>
+                <tr>
+                  <td>安全系统接口人</td>
+                  <td>safety.contact</td>
+                  <td>安全侧处理</td>
+                  <td>分发指派安全审计员</td>
+                  <td>只分发，不做再认证结论。</td>
+                </tr>
+                <tr>
+                  <td>安全审计员</td>
+                  <td>safety.auditor</td>
+                  <td>安全侧处理</td>
+                  <td>再认证通过、驳回</td>
+                  <td>驳回回系统接口人判断。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="acceptance" class="section">
+        <div class="section-head">
+          <div>
+            <h2>六、追求目标验收点击路径</h2>
+            <p>验收必须按真实用户点击，记录账号、按钮、下一状态、附件确认和页面显示。</p>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="acceptance-list">
+            <div class="acceptance-step">
+              <div>
+                <strong>cargo.supervisor 提交自愿报告</strong>
+                <span>进入自愿报告，上传报告提交附件，点击提交，确认弹窗列出附件后完成提交。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>sms.admin 初审分流</strong>
+                <span>报告中心点击处理；分别验收无效关闭、启动强制报告、启动风险评估、启动事件调查和三项均否责任分发。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>sms.admin 分派责任并创建整改来源</strong>
+                <span>三项均否时选择责任部门、系统接口人、处室负责人，确认分发并生成整改任务。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>cargo.contact 接收并判断责任</strong>
+                <span>先验收非本系统责任退回责任分发，再验收本系统责任通过并进入内部分派。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>cargo.contact 内部分派责任人</strong>
+                <span>选择 cargo.supervisor，提交后任务进入普通责任人提交整改计划。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>cargo.supervisor 提交整改计划</strong>
+                <span>上传整改计划附件，提交前确认附件，提交后附件进入只读流程附件。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>cargo.officelead 审批计划</strong>
+                <span>驳回时回提交计划；通过时进入安全处室负责人审批计划。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>safety.officelead 审批安全计划</strong>
+                <span>驳回时回提交计划；通过时进入整改实施。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>cargo.supervisor 提交整改结果</strong>
+                <span>上传整改结果与证据，确认附件后提交。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>cargo.officelead 审批完工</strong>
+                <span>驳回回整改实施；通过进入系统接口人判断。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>cargo.contact 系统接口人判断</strong>
+                <span>不通过回完工审批；通过进入系统负责人审批。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>cargo.manager 系统负责人审批</strong>
+                <span>驳回回整改实施；通过进入安全系统接口人分发。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>safety.contact 分发指派安全审计员</strong>
+                <span>选择 safety.auditor 后任务进入安全审计员再认证。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>safety.auditor 再认证</strong>
+                <span>驳回回系统接口人判断；通过进入处室负责人审批。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>cargo.officelead 再认证后审批</strong>
+                <span>驳回回安全审计员再认证；通过进入系统负责人关闭审批。</span>
+              </div>
+            </div>
+            <div class="acceptance-step">
+              <div>
+                <strong>cargo.manager 关闭审批</strong>
+                <span>驳回回安全审计员再认证；通过关闭归档。</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="rules" class="section">
+        <div class="section-head">
+          <div>
+            <h2>七、前后端硬规则</h2>
+            <p>这些规则必须同时落在接口、权限、页面按钮、抽屉、附件和验收脚本中。</p>
+          </div>
+        </div>
+        <div class="section-body rules">
+          <div class="rule-panel">
+            <h3>前端边界</h3>
+            <ul>
+              <li>页面不展示角色视角文案。</li>
+              <li>列表行单击只选中，查看/处理按钮才开抽屉。</li>
+              <li>按钮由后端 allowedTransitions、权限码、当前处理人共同控制。</li>
+              <li>不新增后端未支持的动作按钮。</li>
+            </ul>
+          </div>
+          <div class="rule-panel">
+            <h3>附件边界</h3>
+            <ul>
+              <li>每个动作表单最多一个上传入口。</li>
+              <li>提交前确认动作名、草稿数量、文件名。</li>
+              <li>详情、历史、总览只显示已提交附件。</li>
+              <li>不在详情底部加通用上传按钮。</li>
+            </ul>
+          </div>
+          <div class="rule-panel">
+            <h3>后端边界</h3>
+            <ul>
+              <li>MySQL 是唯一验收基线。</li>
+              <li>报告模块不承接整改闭环状态。</li>
+              <li>整改模块通过统一来源入口复用。</li>
+              <li>DTO 必须提供人员显示名，不向用户展示技术 ID。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <aside id="drawer" class="side-drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <div>
+        <h3 id="drawerTitle">整改任务处理</h3>
+        <p id="drawerDesc">RT-202605-0308 / 当前阶段</p>
+      </div>
+      <button class="btn" type="button" data-close-drawer>关闭</button>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+    <div id="drawerFoot" class="drawer-foot"></div>
+  </aside>
+
+  <script>
+    const roleMap = {
+      reporter: {
+        title: "报告提交人 / cargo.supervisor",
+        route: "自愿报告",
+        actions: ["提交自愿报告", "上传报告提交附件", "提交前确认附件"],
+        note: "本期固定与普通责任人共用 cargo.supervisor，但验收记录按两个业务身份分开写。"
+      },
+      infoAdmin: {
+        title: "信息管理员 / sms.admin",
+        route: "报告中心",
+        actions: ["初审", "无效关闭", "启动强制报告", "启动风险评估", "启动事件调查", "责任分发", "补齐强制报告"],
+        note: "只处理报告分流和责任分发，不在报告中心做整改闭环。"
+      },
+      systemContact: {
+        title: "系统接口人 / cargo.contact",
+        route: "部门处理台",
+        actions: ["接收整改来源", "非本系统责任退回", "内部分派责任人", "系统接口人判断"],
+        note: "非本系统责任回责任重新分发；系统接口人判断不通过回完工审批。"
+      },
+      owner: {
+        title: "普通责任人 / cargo.supervisor",
+        route: "整改任务台",
+        actions: ["提交整改计划", "整改实施", "提交整改结果与证据"],
+        note: "不做计划审批、完工审批和再认证。"
+      },
+      officeLead: {
+        title: "处室负责人 / cargo.officelead",
+        route: "部门处理台",
+        actions: ["审批整改计划", "审批完工", "再认证后处室负责人审批"],
+        note: "系统负责人不得替代默认处室负责人审批。"
+      },
+      safetyOfficeLead: {
+        title: "安全处室负责人 / safety.officelead",
+        route: "安全侧处理",
+        actions: ["安全处室负责人审批计划"],
+        note: "处室负责人审批计划通过后进入本节点。"
+      },
+      systemOwner: {
+        title: "系统负责人 / cargo.manager",
+        route: "部门处理台",
+        actions: ["系统负责人审批", "系统负责人关闭审批"],
+        note: "只负责系统负责人节点，不是默认计划/完工审批人。"
+      },
+      safetyContact: {
+        title: "安全系统接口人 / safety.contact",
+        route: "安全侧处理",
+        actions: ["分发指派安全审计员"],
+        note: "只做分发，不做再认证结论。"
+      },
+      safetyAuditor: {
+        title: "安全审计员 / safety.auditor",
+        route: "安全侧处理",
+        actions: ["安全审计员再认证通过", "安全审计员再认证驳回"],
+        note: "驳回回系统接口人判断，通过进入处室负责人审批。"
+      }
+    };
+
+    const drawerTemplates = {
+      detail: {
+        title: "整改详情",
+        desc: "RT-202605-0308 / 只读详情",
+        primary: null,
+        body: `
+          <div class="detail-grid">
+            <div class="detail-item"><span>来源模块</span><strong>自愿报告</strong></div>
+            <div class="detail-item"><span>来源单号</span><strong>SR-202605-0512</strong></div>
+            <div class="detail-item"><span>当前阶段</span><strong>待系统接口人接收</strong></div>
+            <div class="detail-item"><span>当前处理人</span><strong>李明 / cargo.contact</strong></div>
+          </div>
+          <div class="form-section">
+            <h4>已提交流程附件</h4>
+            <div class="form-body">
+              <div class="upload-box">report-submit.pdf / 报告提交附件 / 张三 / 已提交</div>
+              <div class="upload-box">review-note.docx / 初审附件 / 信息管理员 / 已提交</div>
+            </div>
+          </div>
+          <div class="form-section">
+            <h4>处理时间线</h4>
+            <div class="form-body timeline">
+              <div class="timeline-item"><div class="timeline-time">05-25 10:02</div><div class="timeline-main"><strong>提交报告</strong><span>张三提交自愿报告。</span></div></div>
+              <div class="timeline-item"><div class="timeline-time">05-25 10:14</div><div class="timeline-main"><strong>信息管理员初审</strong><span>三项均否，已分派责任部门。</span></div></div>
+            </div>
+          </div>
+        `
+      },
+      accept: {
+        title: "系统接口人接收",
+        desc: "RT-202605-0308 / 待系统接口人接收",
+        primary: "确认接收",
+        secondary: "非本系统责任，退回重新分发",
+        body: `
+          <div class="form-section">
+            <h4>当前动作</h4>
+            <div class="form-body">
+              <div class="check-row">
+                <label><input type="radio" name="responsible" checked /> 本系统责任问题，继续整改</label>
+                <label><input type="radio" name="responsible" /> 非本系统责任，退回责任重新分发</label>
+              </div>
+              <div class="field"><label>处理意见</label><textarea rows="4">确认属于本系统责任，进入内部分派。</textarea></div>
+            </div>
+          </div>
+          <div class="form-section">
+            <h4>本动作附件</h4>
+            <div class="form-body"><div class="upload-box">系统接口人接收附件：当前动作最多一个上传入口。</div></div>
+          </div>
+          <div class="form-section">
+            <h4>已提交流程附件</h4>
+            <div class="form-body"><div class="upload-box">只读展示已提交附件，不展示草稿。</div></div>
+          </div>
+        `
+      },
+      audit: {
+        title: "安全审计员再认证",
+        desc: "RT-202605-0309 / 待安全审计员再认证",
+        primary: "再认证通过",
+        secondary: "驳回系统接口人判断",
+        body: `
+          <div class="form-section">
+            <h4>当前动作</h4>
+            <div class="form-body">
+              <div class="field"><label>再认证结论</label><select><option>通过，进入处室负责人审批</option><option>驳回，回到系统接口人判断</option></select></div>
+              <div class="field"><label>认证意见</label><textarea rows="4">整改证据完整，建议进入关闭前审批。</textarea></div>
+            </div>
+          </div>
+          <div class="form-section">
+            <h4>本动作附件</h4>
+            <div class="form-body"><div class="upload-box">验证附件：提交前必须弹窗确认文件名。</div></div>
+          </div>
+        `
+      },
+      close: {
+        title: "系统负责人关闭审批",
+        desc: "RT-202605-0310 / 待系统负责人关闭审批",
+        primary: "关闭归档",
+        secondary: "驳回安全审计员再认证",
+        body: `
+          <div class="form-section">
+            <h4>当前动作</h4>
+            <div class="form-body">
+              <div class="field"><label>关闭审批意见</label><textarea rows="4">同意关闭归档。</textarea></div>
+            </div>
+          </div>
+          <div class="form-section">
+            <h4>关闭前检查</h4>
+            <div class="form-body">
+              <div class="upload-box">安全审计员再认证已通过。</div>
+              <div class="upload-box">处室负责人审批已通过。</div>
+              <div class="upload-box">所有附件均为已提交状态。</div>
+            </div>
+          </div>
+        `
+      }
+    };
+
+    function renderRole(key) {
+      const role = roleMap[key];
+      const output = document.getElementById("roleOutput");
+      output.innerHTML = `
+        <h3>${role.title}</h3>
+        <p class="muted">入口页面：${role.route}</p>
+        <ul>${role.actions.map((item) => `<li>${item}</li>`).join("")}</ul>
+        <p class="muted">${role.note}</p>
+      `;
+    }
+
+    function openDrawer(type) {
+      const tpl = drawerTemplates[type] || drawerTemplates.detail;
+      document.getElementById("drawerTitle").textContent = tpl.title;
+      document.getElementById("drawerDesc").textContent = tpl.desc;
+      document.getElementById("drawerBody").innerHTML = tpl.body;
+      const actions = [];
+      actions.push(`<button class="btn" type="button" data-close-drawer>取消</button>`);
+      if (tpl.secondary) actions.push(`<button class="btn danger" type="button">${tpl.secondary}</button>`);
+      if (tpl.primary) actions.push(`<button class="btn primary" type="button">${tpl.primary}</button>`);
+      document.getElementById("drawerFoot").innerHTML = actions.join("");
+      document.getElementById("drawer").classList.add("open");
+      document.getElementById("drawer").setAttribute("aria-hidden", "false");
+      document.getElementById("drawerBackdrop").classList.add("open");
+    }
+
+    function closeDrawer() {
+      document.getElementById("drawer").classList.remove("open");
+      document.getElementById("drawer").setAttribute("aria-hidden", "true");
+      document.getElementById("drawerBackdrop").classList.remove("open");
+    }
+
+    document.querySelectorAll(".nav-link").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".nav-link").forEach((item) => item.classList.remove("active"));
+        button.classList.add("active");
+        document.getElementById(button.dataset.target).scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    document.querySelectorAll("[data-drawer]").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openDrawer(button.dataset.drawer);
+      });
+    });
+
+    document.querySelectorAll("[data-selectable-row]").forEach((row) => {
+      row.addEventListener("click", () => {
+        document.querySelectorAll("[data-selectable-row]").forEach((item) => item.classList.remove("selected"));
+        row.classList.add("selected");
+      });
+    });
+
+    document.addEventListener("click", (event) => {
+      if (event.target instanceof HTMLElement && event.target.matches("[data-close-drawer]")) {
+        closeDrawer();
+      }
+    });
+
+    document.getElementById("drawerBackdrop").addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeDrawer();
+    });
+
+    document.getElementById("roleSelect").addEventListener("change", (event) => {
+      renderRole(event.target.value);
+    });
+
+    renderRole("reporter");
+  </script>
+</body>
+</html>

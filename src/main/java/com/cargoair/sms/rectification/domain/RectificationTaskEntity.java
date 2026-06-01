@@ -33,6 +33,15 @@ public class RectificationTaskEntity {
     @Column(name = "department_approver_id")
     private Long departmentApproverId;
 
+    @Column(name = "safety_contact_id")
+    private Long safetyContactId;
+
+    @Column(name = "safety_auditor_id")
+    private Long safetyAuditorId;
+
+    @Column(name = "safety_system_owner_id")
+    private Long safetySystemOwnerId;
+
     @Column(name = "assignee_id")
     private Long assigneeId;
 
@@ -44,6 +53,9 @@ public class RectificationTaskEntity {
 
     @Column(name = "plan_content", columnDefinition = "TEXT")
     private String planContent;
+
+    @Column(name = "cause_analysis", columnDefinition = "TEXT")
+    private String causeAnalysis;
 
     @Column(name = "plan_due_date")
     private LocalDateTime planDueDate;
@@ -101,6 +113,12 @@ public class RectificationTaskEntity {
     public void setDepartmentContactId(Long departmentContactId) { this.departmentContactId = departmentContactId; }
     public Long getDepartmentApproverId() { return departmentApproverId; }
     public void setDepartmentApproverId(Long departmentApproverId) { this.departmentApproverId = departmentApproverId; }
+    public Long getSafetyContactId() { return safetyContactId; }
+    public void setSafetyContactId(Long safetyContactId) { this.safetyContactId = safetyContactId; }
+    public Long getSafetyAuditorId() { return safetyAuditorId; }
+    public void setSafetyAuditorId(Long safetyAuditorId) { this.safetyAuditorId = safetyAuditorId; }
+    public Long getSafetySystemOwnerId() { return safetySystemOwnerId; }
+    public void setSafetySystemOwnerId(Long safetySystemOwnerId) { this.safetySystemOwnerId = safetySystemOwnerId; }
     public Long getAssigneeId() { return assigneeId; }
     public void setAssigneeId(Long assigneeId) { this.assigneeId = assigneeId; }
     public LocalDateTime getDueDate() { return dueDate; }
@@ -109,6 +127,8 @@ public class RectificationTaskEntity {
     public void setMeasure(String measure) { this.measure = measure; }
     public String getPlanContent() { return planContent; }
     public void setPlanContent(String planContent) { this.planContent = planContent; }
+    public String getCauseAnalysis() { return causeAnalysis; }
+    public void setCauseAnalysis(String causeAnalysis) { this.causeAnalysis = causeAnalysis; }
     public LocalDateTime getPlanDueDate() { return planDueDate; }
     public void setPlanDueDate(LocalDateTime planDueDate) { this.planDueDate = planDueDate; }
     public Long getPlanSubmittedBy() { return planSubmittedBy; }

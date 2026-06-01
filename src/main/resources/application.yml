@@ -18,6 +18,7 @@ spring:
   sql:
     init:
       mode: always
+      encoding: UTF-8
 
 management:
   endpoints:
@@ -26,12 +27,22 @@ management:
         include: health,info
 
 sms:
+  web:
+    cors:
+      allowed-origin-patterns:
+        - "http://localhost:*"
+        - "http://127.0.0.1:*"
+  auth:
+    dev-header-enabled: false
+    bootstrap-password: ${SMS_BOOTSTRAP_PASSWORD:admin123}
   dingtalk:
     enabled: true
-    mock-enabled: true
+    mock-enabled: false
     mock-prefix: "mock:"
     app-key: replace-with-real-app-key
     app-secret: replace-with-real-app-secret
     callback-token: replace-with-real-callback-token
   storage:
     attachment-root: data/attachments
+    unsubmitted-attachment-ttl-hours: 48
+    unsubmitted-attachment-cleanup-enabled: true

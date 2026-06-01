@@ -4,13 +4,13 @@
 
 一期数据库围绕以下主链路设计：
 
-`登录/权限 -> 安全报告 -> 初审分派责任部门 -> 部门接收/内部分发 -> 整改计划 -> 计划审批 -> 整改实施 -> 完工审批 -> 安全验证 -> 钉钉消息/待办 -> 审计留痕`
+`登录/权限 -> 安全报告 -> 信息管理员初审 -> 责任部门分发 -> 系统接口人接收/内部分派 -> 整改计划 -> 处室负责人审批计划 -> 安全处室负责人审批计划 -> 整改实施 -> 完工审批 -> 系统接口人判断 -> 系统负责人审批 -> 安全系统接口人分发 -> 安全审计员再认证 -> 处室负责人审批 -> 系统负责人关闭审批 -> 钉钉消息/待办 -> 审计留痕`
 
 数据库正式目标为 `MySQL 8.0`。当前设计遵循以下原则：
 
 - 核心业务对象必须具备唯一业务编号
 - 所有流程状态变化必须留痕
-- 计划审批、完工审批、安全验证都必须有独立审批记录
+- 计划审批、完工审批、系统接口判断、系统负责人审批、安全审计员再认证和关闭审批都必须有独立处理记录
 - 敏感数据与普通业务数据分权控制
 - 重要业务对象采用逻辑删除，不做物理删除
 - 不引入 BPM，引擎仍由业务状态字段和处理记录控制
@@ -45,7 +45,7 @@
 - `sms_rectification_task`：整改任务主表
 - `sms_rectification_feedback`：整改计划/整改结果反馈
 - `sms_rectification_evidence`：整改证据
-- `sms_rectification_verify`：计划审批、完工审批、安全验证记录
+- `sms_rectification_verify`：计划审批、完工审批、系统判断、系统负责人审批、安全审计员再认证和关闭审批记录
 
 ### 2.5 钉钉集成
 
@@ -97,8 +97,8 @@
 - `report_status`：报告状态
 - `current_org_id`：当前责任部门
 - `current_assignee_id`：当前处理人
-- `department_contact_id`：责任部门接口人
-- `department_approver_id`：部门负责人
+- `department_contact_id`：系统接口人（沿用历史字段名）
+- `department_approver_id`：处室负责人或系统负责人（沿用历史字段名，具体语义由当前流程节点决定）
 
 报告状态建议：
 
@@ -122,8 +122,8 @@
 - `source_no`：来源业务编号
 - `task_status`：任务状态
 - `responsible_org_id`：责任部门
-- `department_contact_id`：责任部门接口人
-- `department_approver_id`：部门负责人
+- `department_contact_id`：系统接口人（沿用历史字段名）
+- `department_approver_id`：处室负责人或系统负责人（沿用历史字段名，具体语义由当前流程节点决定）
 - `assignee_id`：责任人
 - `measure`：整改要求
 - `plan_content`：整改计划
@@ -215,7 +215,7 @@
 
 用途说明：
 
-- 用于把报告人、安全管理员、部门接口人、部门负责人、责任人、系统管理员映射到一期页面与动作权限
+- 用于把报告提交人、信息管理员、系统接口人、普通责任人、处室负责人、安全处室负责人、系统负责人、安全系统接口人、安全审计员、系统管理员映射到一期页面与动作权限
 
 ## 5. 一期主链路数据流
 
@@ -225,7 +225,7 @@
 4. 初审、分派责任部门、部门接收、内部分发等动作写入 `sms_report_disposal`
 5. 分派责任部门后生成 `sms_rectification_task`
 6. 责任人提交整改计划或整改结果时写入 `sms_rectification_feedback`
-7. 部门负责人计划审批、完工审批以及安全管理员最终验证时写入 `sms_rectification_verify`
+7. 处室负责人计划审批、安全处室负责人计划审批、完工审批、系统接口人判断、系统负责人审批、安全审计员再认证、关闭前审批和关闭审批写入 `sms_rectification_verify`
 8. 钉钉通知与待办写入 `sms_dingtalk_message`、`sms_dingtalk_todo`
 9. 所有关键操作同步写入 `sms_audit_log`
 
@@ -236,7 +236,7 @@
 - 报告初审/分派/内部分发 API 对应：`sms_report_disposal`
 - 整改任务详情 API 对应：`sms_rectification_task`
 - 整改计划/整改结果 API 对应：`sms_rectification_feedback`
-- 计划审批/完工审批/验证关闭 API 对应：`sms_rectification_verify`
+- 计划审批/完工审批/系统判断/再认证/关闭审批 API 对应：`sms_rectification_verify`
 - 钉钉同步 API 对应：`sms_dingtalk_user_map`、`sms_dingtalk_sync_log`
 - 钉钉通知/待办 API 对应：`sms_dingtalk_message`、`sms_dingtalk_todo`
 

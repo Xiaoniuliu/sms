@@ -6,9 +6,25 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "audit:smoke": "node scripts/playwright-smoke.mjs",
+    "audit:full": "node scripts/playwright-full-audit.mjs",
+    "audit:phase1:core": "node scripts/phase1-core-report-flow.mjs",
+    "audit:phase1:home": "node scripts/phase1-home-and-todos.mjs",
+    "audit:phase1:foundation": "node scripts/phase1-foundation-smoke.mjs",
+    "audit:gate:home": "node scripts/gate-navigation-home.mjs",
+    "audit:event:register": "node scripts/event-register-team.mjs",
+    "audit:event:investigation": "node scripts/event-investigation-report.mjs",
+    "audit:event:feedback": "node scripts/feedback-publish.mjs",
+    "audit:safety-flow-ui": "node scripts/safety-flow-ui-contract.mjs",
+    "audit:safety-flow:click": "node scripts/safety-flow-click.mjs",
+    "audit:safety-flow:click-records": "node scripts/safety-flow-click-records.mjs",
+    "audit:attachment-flow": "node scripts/attachment-flow-contract.mjs",
+    "audit:attachment-flow:browser": "node scripts/attachment-flow-browser-check.mjs"
   },
   "dependencies": {
+    "@douyinfe/semi-icons": "^2.97.0",
+    "@douyinfe/semi-ui": "^2.97.0",
     "@radix-ui/react-slot": "^1.1.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -16,6 +32,7 @@
     "mermaid": "^11.14.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.3",
     "tailwind-merge": "^3.2.0"
   },
   "devDependencies": {

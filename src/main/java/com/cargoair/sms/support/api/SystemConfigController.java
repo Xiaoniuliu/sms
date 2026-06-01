@@ -1,5 +1,6 @@
 package com.cargoair.sms.support.api;
 
+import com.cargoair.sms.identity.application.AccessControlService;
 import com.cargoair.sms.identity.domain.PermissionEntity;
 import com.cargoair.sms.identity.domain.RoleEntity;
 import com.cargoair.sms.identity.domain.RolePermissionEntity;
@@ -16,6 +17,7 @@ import com.cargoair.sms.support.repository.DictItemRepository;
 import com.cargoair.sms.support.repository.DictTypeRepository;
 import com.cargoair.sms.support.repository.MessageTemplateRepository;
 import com.cargoair.sms.support.repository.NumberRuleRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -41,6 +43,15 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/system-config")
 public class SystemConfigController {
 
+    private static final String PERMISSION_ROLE_VIEW = "sms:role:view";
+    private static final String PERMISSION_ROLE_EDIT = "sms:role:edit";
+    private static final String PERMISSION_DICT_VIEW = "sms:dict:view";
+    private static final String PERMISSION_NUMBER_RULE_VIEW = "sms:number-rule:view";
+    private static final String PERMISSION_NUMBER_RULE_EDIT = "sms:number-rule:edit";
+    private static final String PERMISSION_MESSAGE_TEMPLATE_VIEW = "sms:message-template:view";
+    private static final String PERMISSION_MESSAGE_TEMPLATE_EDIT = "sms:message-template:edit";
+
+    private final AccessControlService accessControlService;
     private final RoleRepository roleRepository;
     private final UserRoleRepository userRoleRepository;
     private final RolePermissionRepository rolePermissionRepository;
@@ -50,7 +61,8 @@ public class SystemConfigController {
     private final NumberRuleRepository numberRuleRepository;
     private final MessageTemplateRepository messageTemplateRepository;
 
-    public SystemConfigController(RoleRepository roleRepository,
+    public SystemConfigController(AccessControlService accessControlService,
+                                  RoleRepository roleRepository,
                                   UserRoleRepository userRoleRepository,
                                   RolePermissionRepository rolePermissionRepository,
                                   PermissionRepository permissionRepository,
@@ -58,6 +70,7 @@ public class SystemConfigController {
                                   DictItemRepository dictItemRepository,
                                   NumberRuleRepository numberRuleRepository,
                                   MessageTemplateRepository messageTemplateRepository) {
+        this.accessControlService = accessControlService;
         this.roleRepository = roleRepository;
         this.userRoleRepository = userRoleRepository;
         this.rolePermissionRepository = rolePermissionRepository;
@@ -69,7 +82,8 @@ public class SystemConfigController {
     }
 
     @GetMapping("/roles")
-    public ApiResponse<List<Map<String, Object>>> roles() {
+    public ApiResponse<List<Map<String, Object>>> roles(HttpServletRequest request) {
+        requirePermission(request, PERMISSION_ROLE_VIEW);
         List<UserRoleEntity> userRoles = userRoleRepository.findAll();
         List<RolePermissionEntity> rolePermissions = rolePermissionRepository.findAll();
         Map<Long, PermissionEntity> permissionById = permissionRepository.findAll().stream()
@@ -90,6 +104,7 @@ public class SystemConfigController {
                     row.put("roleId", role.getId());
                     row.put("roleCode", role.getRoleCode());
                     row.put("roleName", role.getRoleName());
+                    row.put("roleCategory", role.getRoleCategory() == null || role.getRoleCategory().isBlank() ? "BUSINESS" : role.getRoleCategory());
                     row.put("roleScope", role.getRoleScope());
                     row.put("status", role.getStatus());
                     row.put("userCount", userRoles.stream().filter(item -> item.getRoleId().equals(role.getId())).count());
@@ -102,13 +117,16 @@ public class SystemConfigController {
     }
 
     @PostMapping("/roles")
-    public ApiResponse<?> createRole(@Valid @RequestBody RoleRequest request) {
+    public ApiResponse<?> createRole(@Valid @RequestBody RoleRequest request,
+                                     HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_ROLE_EDIT);
         if (roleRepository.findByRoleCode(request.roleCode()).isPresent()) {
             throw new IllegalArgumentException("角色编码已存在");
         }
         RoleEntity entity = new RoleEntity();
         entity.setRoleCode(request.roleCode().trim());
         entity.setRoleName(request.roleName().trim());
+        entity.setRoleCategory(request.roleCategory() == null || request.roleCategory().isBlank() ? "BUSINESS" : request.roleCategory().trim());
         entity.setRoleScope(request.roleScope().trim());
         entity.setStatus("A");
         roleRepository.save(entity);
@@ -117,16 +135,21 @@ public class SystemConfigController {
 
     @PutMapping("/roles/{roleCode}")
     public ApiResponse<?> updateRole(@PathVariable String roleCode,
-                                     @Valid @RequestBody RoleRequest request) {
+                                     @Valid @RequestBody RoleRequest request,
+                                     HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_ROLE_EDIT);
         RoleEntity entity = roleRepository.findByRoleCode(roleCode).orElseThrow();
         entity.setRoleName(request.roleName().trim());
+        entity.setRoleCategory(request.roleCategory() == null || request.roleCategory().isBlank() ? entity.getRoleCategory() : request.roleCategory().trim());
         entity.setRoleScope(request.roleScope().trim());
         roleRepository.save(entity);
         return ApiResponse.success(Map.of("roleCode", entity.getRoleCode(), "status", entity.getStatus()));
     }
 
     @PostMapping("/roles/{roleCode}/disable")
-    public ApiResponse<?> disableRole(@PathVariable String roleCode) {
+    public ApiResponse<?> disableRole(@PathVariable String roleCode,
+                                      HttpServletRequest request) {
+        requirePermission(request, PERMISSION_ROLE_EDIT);
         RoleEntity entity = roleRepository.findByRoleCode(roleCode).orElseThrow();
         if (userRoleRepository.countByRoleId(entity.getId()) > 0) {
             throw new IllegalStateException("请先解除该角色与用户的绑定关系");
@@ -137,7 +160,9 @@ public class SystemConfigController {
     }
 
     @PostMapping("/roles/{roleCode}/enable")
-    public ApiResponse<?> enableRole(@PathVariable String roleCode) {
+    public ApiResponse<?> enableRole(@PathVariable String roleCode,
+                                     HttpServletRequest request) {
+        requirePermission(request, PERMISSION_ROLE_EDIT);
         RoleEntity entity = roleRepository.findByRoleCode(roleCode).orElseThrow();
         entity.setStatus("A");
         roleRepository.save(entity);
@@ -145,7 +170,8 @@ public class SystemConfigController {
     }
 
     @GetMapping("/dictionary-types")
-    public ApiResponse<List<Map<String, Object>>> dictionaryTypes() {
+    public ApiResponse<List<Map<String, Object>>> dictionaryTypes(HttpServletRequest request) {
+        requirePermission(request, PERMISSION_DICT_VIEW);
         Map<String, Long> itemCountByType = dictItemRepository.findAll().stream()
                 .collect(Collectors.groupingBy(item -> item.getDictTypeCode(), Collectors.counting()));
 
@@ -156,12 +182,15 @@ public class SystemConfigController {
     }
 
     @GetMapping("/number-rules")
-    public ApiResponse<List<Map<String, Object>>> numberRules() {
+    public ApiResponse<List<Map<String, Object>>> numberRules(HttpServletRequest request) {
+        requirePermission(request, PERMISSION_NUMBER_RULE_VIEW);
         return ApiResponse.success(numberRuleRepository.findAllByOrderByIdAsc().stream().map(this::toNumberRuleRow).toList());
     }
 
     @PostMapping("/number-rules")
-    public ApiResponse<?> createNumberRule(@Valid @RequestBody NumberRuleRequest request) {
+    public ApiResponse<?> createNumberRule(@Valid @RequestBody NumberRuleRequest request,
+                                           HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_NUMBER_RULE_EDIT);
         if (numberRuleRepository.findByRuleCode(request.ruleCode()).isPresent()) {
             throw new IllegalArgumentException("编号规则编码已存在");
         }
@@ -175,7 +204,9 @@ public class SystemConfigController {
 
     @PutMapping("/number-rules/{ruleCode}")
     public ApiResponse<?> updateNumberRule(@PathVariable String ruleCode,
-                                           @Valid @RequestBody NumberRuleRequest request) {
+                                           @Valid @RequestBody NumberRuleRequest request,
+                                           HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_NUMBER_RULE_EDIT);
         NumberRuleEntity entity = numberRuleRepository.findByRuleCode(ruleCode).orElseThrow();
         applyNumberRule(entity, request);
         entity.setCurrentSeq(request.currentSeq());
@@ -184,7 +215,9 @@ public class SystemConfigController {
     }
 
     @PostMapping("/number-rules/{ruleCode}/disable")
-    public ApiResponse<?> disableNumberRule(@PathVariable String ruleCode) {
+    public ApiResponse<?> disableNumberRule(@PathVariable String ruleCode,
+                                            HttpServletRequest request) {
+        requirePermission(request, PERMISSION_NUMBER_RULE_EDIT);
         NumberRuleEntity entity = numberRuleRepository.findByRuleCode(ruleCode).orElseThrow();
         entity.setStatus("I");
         numberRuleRepository.save(entity);
@@ -192,7 +225,9 @@ public class SystemConfigController {
     }
 
     @PostMapping("/number-rules/{ruleCode}/enable")
-    public ApiResponse<?> enableNumberRule(@PathVariable String ruleCode) {
+    public ApiResponse<?> enableNumberRule(@PathVariable String ruleCode,
+                                           HttpServletRequest request) {
+        requirePermission(request, PERMISSION_NUMBER_RULE_EDIT);
         NumberRuleEntity entity = numberRuleRepository.findByRuleCode(ruleCode).orElseThrow();
         entity.setStatus("A");
         numberRuleRepository.save(entity);
@@ -200,12 +235,15 @@ public class SystemConfigController {
     }
 
     @GetMapping("/message-templates")
-    public ApiResponse<List<Map<String, Object>>> messageTemplates() {
+    public ApiResponse<List<Map<String, Object>>> messageTemplates(HttpServletRequest request) {
+        requirePermission(request, PERMISSION_MESSAGE_TEMPLATE_VIEW);
         return ApiResponse.success(messageTemplateRepository.findAllByOrderByIdAsc().stream().map(this::toMessageTemplateRow).toList());
     }
 
     @PostMapping("/message-templates")
-    public ApiResponse<?> createMessageTemplate(@Valid @RequestBody MessageTemplateRequest request) {
+    public ApiResponse<?> createMessageTemplate(@Valid @RequestBody MessageTemplateRequest request,
+                                                HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_MESSAGE_TEMPLATE_EDIT);
         if (messageTemplateRepository.findByTemplateCode(request.templateCode()).isPresent()) {
             throw new IllegalArgumentException("消息模板编码已存在");
         }
@@ -218,7 +256,9 @@ public class SystemConfigController {
 
     @PutMapping("/message-templates/{templateCode}")
     public ApiResponse<?> updateMessageTemplate(@PathVariable String templateCode,
-                                                @Valid @RequestBody MessageTemplateRequest request) {
+                                                @Valid @RequestBody MessageTemplateRequest request,
+                                                HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_MESSAGE_TEMPLATE_EDIT);
         MessageTemplateEntity entity = messageTemplateRepository.findByTemplateCode(templateCode).orElseThrow();
         applyMessageTemplate(entity, request);
         messageTemplateRepository.save(entity);
@@ -226,7 +266,9 @@ public class SystemConfigController {
     }
 
     @PostMapping("/message-templates/{templateCode}/disable")
-    public ApiResponse<?> disableMessageTemplate(@PathVariable String templateCode) {
+    public ApiResponse<?> disableMessageTemplate(@PathVariable String templateCode,
+                                                 HttpServletRequest request) {
+        requirePermission(request, PERMISSION_MESSAGE_TEMPLATE_EDIT);
         MessageTemplateEntity entity = messageTemplateRepository.findByTemplateCode(templateCode).orElseThrow();
         entity.setStatus("I");
         messageTemplateRepository.save(entity);
@@ -234,7 +276,9 @@ public class SystemConfigController {
     }
 
     @PostMapping("/message-templates/{templateCode}/enable")
-    public ApiResponse<?> enableMessageTemplate(@PathVariable String templateCode) {
+    public ApiResponse<?> enableMessageTemplate(@PathVariable String templateCode,
+                                                HttpServletRequest request) {
+        requirePermission(request, PERMISSION_MESSAGE_TEMPLATE_EDIT);
         MessageTemplateEntity entity = messageTemplateRepository.findByTemplateCode(templateCode).orElseThrow();
         entity.setStatus("A");
         messageTemplateRepository.save(entity);
@@ -314,6 +358,10 @@ public class SystemConfigController {
         return List.copyOf(variables);
     }
 
+    private void requirePermission(HttpServletRequest request, String permission) {
+        accessControlService.requirePermission(accessControlService.resolveUsername(request), permission);
+    }
+
     public record NumberRuleRequest(
             @NotBlank String ruleCode,
             @NotBlank String ruleName,
@@ -324,7 +372,7 @@ public class SystemConfigController {
             @NotBlank String resetCycle) {
     }
 
-    public record RoleRequest(@NotBlank String roleCode, @NotBlank String roleName, @NotBlank String roleScope) {
+    public record RoleRequest(@NotBlank String roleCode, @NotBlank String roleName, String roleCategory, @NotBlank String roleScope) {
     }
 
     public record MessageTemplateRequest(

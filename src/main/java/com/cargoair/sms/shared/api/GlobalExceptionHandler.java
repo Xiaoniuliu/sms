@@ -71,15 +71,15 @@ public class GlobalExceptionHandler {
 
     private String resolveFieldLabel(String field) {
         return switch (field) {
+            case "causeAnalysis" -> "原因分析";
             case "planContent" -> "整改计划";
-            case "planDueDate" -> "计划完成时间";
+            case "planDueDate" -> "整改计划完成时间";
             case "result" -> "整改结果";
             case "submittedBy" -> "提交人";
             case "approver" -> "审批人";
             case "verifier" -> "验证人";
             case "operatorId" -> "操作人";
             case "assigneeUserId" -> "责任人";
-            case "departmentApproverUserId" -> "部门负责人";
             case "comment" -> "处理意见";
             default -> field;
         };

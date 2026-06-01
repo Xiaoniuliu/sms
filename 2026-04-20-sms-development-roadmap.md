@@ -433,3 +433,22 @@ flowchart LR
 ```
 
 这条链路跑通后，系统就具备最基本也最关键的安全管理价值。后续风险管理、审核监察、事件调查、培训管理、绩效指标和驾驶舱都可以围绕这条闭环自然扩展。
+# 二期启动说明（2026-04-22）
+
+- 二期开发从一期稳定基线 `phase1-baseline-20260422` 起步
+- 二期开工前已完成 Git 基线、目录快照、MySQL 导出
+- 当前一期基线备份目录：`D:\sms-backups\phase1-baseline-20260422-232833`
+- 二期总控文档：`D:\sms\2026-04-22-sms-phase2-implementation-plan.md`
+- 二期切片实施文档：
+  - `D:\sms\docs\sms-phase2-company-role-model.md`
+  - `D:\sms\docs\sms-phase2-role-flow-matrix.md`
+  - `D:\sms\docs\sms-phase2-api-design.md`
+  - `D:\sms\docs\sms-phase2-database-design.md`
+  - `D:\sms\docs\sms-phase2-tdd-slice-plan.md`
+  - `D:\sms\docs\sms-phase2-playwright-acceptance.md`
+  - `D:\sms\2026-04-22-sms-phase2-progress.md`
+
+- 二期执行规则：
+  - 采用 `TDD + Playwright + MySQL` 切片开发
+  - 上一切片未验收通过，禁止进入下一切片
+  - 每个切片完成后必须记录到二期开发进度文档

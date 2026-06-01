@@ -9,7 +9,11 @@ public interface OrganizationRepository extends JpaRepository<OrganizationEntity
 
     List<OrganizationEntity> findAllByOrderByIdAsc();
 
+    List<OrganizationEntity> findAllByOrderBySortNoAscIdAsc();
+
     java.util.Optional<OrganizationEntity> findByOrgCode(String orgCode);
+
+    List<OrganizationEntity> findByUnitTypeOrderBySortNoAscIdAsc(String unitType);
 
     long countByParentId(Long parentId);
 }

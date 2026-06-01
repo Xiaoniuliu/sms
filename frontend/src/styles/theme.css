@@ -2,21 +2,21 @@
 
 :root {
   --font-size: 16px;
-  --background: #f6f4fb;
+  --background: #f6f7f9;
   --foreground: #241d3a;
   --card: #ffffff;
   --card-foreground: #241d3a;
   --popover: #ffffff;
   --popover-foreground: #241d3a;
-  --primary: #5d2dd4;
+  --primary: #1f5fbf;
   --primary-foreground: #ffffff;
-  --primary-ink: #321465;
-  --primary-soft: #efe9ff;
-  --primary-muted: #f7f3ff;
-  --secondary: #f3effc;
-  --secondary-foreground: #352a52;
-  --muted: #f5f1fb;
-  --muted-foreground: #746c8e;
+  --primary-ink: #12315f;
+  --primary-soft: #e8f1ff;
+  --primary-muted: #f4f8ff;
+  --secondary: #eef2f7;
+  --secondary-foreground: #263449;
+  --muted: #f1f4f8;
+  --muted-foreground: #667085;
   --accent: #f59a23;
   --accent-foreground: #4f2d05;
   --destructive: #d92d57;
@@ -25,22 +25,22 @@
   --success-foreground: #ffffff;
   --warning: #e58a1f;
   --warning-foreground: #ffffff;
-  --border: rgba(78, 54, 145, 0.12);
-  --input: transparent;
+  --border: rgba(15, 23, 42, 0.12);
+  --input: rgba(15, 23, 42, 0.16);
   --input-background: #ffffff;
-  --ring: rgba(93, 45, 212, 0.36);
-  --radius: 1rem;
-  --surface-subtle: #fdfcff;
-  --surface-muted: #f3effc;
-  --surface-strong: #ebe4fb;
-  --sidebar: #fcfbff;
-  --sidebar-foreground: #2d2543;
-  --sidebar-primary: #5d2dd4;
+  --ring: rgba(31, 95, 191, 0.32);
+  --radius: 0.5rem;
+  --surface-subtle: #ffffff;
+  --surface-muted: #f1f4f8;
+  --surface-strong: #e4eaf2;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #253044;
+  --sidebar-primary: #1f5fbf;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f1ebff;
-  --sidebar-accent-foreground: #321465;
-  --sidebar-border: rgba(78, 54, 145, 0.1);
-  --sidebar-ring: rgba(93, 45, 212, 0.28);
+  --sidebar-accent: #e8f1ff;
+  --sidebar-accent-foreground: #12315f;
+  --sidebar-border: rgba(15, 23, 42, 0.1);
+  --sidebar-ring: rgba(31, 95, 191, 0.26);
 }
 
 @theme inline {
@@ -106,9 +106,7 @@
       "Microsoft YaHei",
       "Segoe UI",
       sans-serif;
-    background:
-      radial-gradient(circle at top left, rgba(93, 45, 212, 0.08), transparent 28%),
-      linear-gradient(180deg, #f9f7ff 0%, #f6f4fb 48%, #f3f1fa 100%);
+    background: #f6f7f9;
     @apply text-foreground;
   }
 
@@ -117,5 +115,29 @@
   select,
   textarea {
     font: inherit;
+  }
+}
+
+@media (max-width: 640px) {
+  .sms-action-drawer.semi-sidesheet {
+    width: 100vw !important;
+    max-width: 100vw !important;
+  }
+
+  .sms-action-drawer .semi-sidesheet-inner {
+    width: 100vw !important;
+    max-width: 100vw !important;
+  }
+
+  .sms-action-drawer .semi-sidesheet-header {
+    padding: 16px;
+  }
+
+  .sms-action-drawer .semi-sidesheet-title {
+    min-width: 0;
+  }
+
+  .sms-action-drawer .semi-sidesheet-footer {
+    padding: 0;
   }
 }

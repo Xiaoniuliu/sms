@@ -24,6 +24,30 @@ public class OrganizationEntity {
     @Column(name = "parent_id")
     private Long parentId;
 
+    @Column(name = "org_level")
+    private Integer orgLevel;
+
+    @Column(name = "org_path")
+    private String orgPath;
+
+    @Column(name = "unit_type")
+    private String unitType;
+
+    @Column(name = "sync_source")
+    private String syncSource;
+
+    @Column(name = "external_sync_id")
+    private String externalSyncId;
+
+    @Column(name = "department_leader_user_id")
+    private Long departmentLeaderUserId;
+
+    @Column(name = "office_leader_user_id")
+    private Long officeLeaderUserId;
+
+    @Column(name = "sort_no")
+    private Integer sortNo;
+
     @Column
     private String status;
 
@@ -53,6 +77,70 @@ public class OrganizationEntity {
 
     public void setParentId(Long parentId) {
         this.parentId = parentId;
+    }
+
+    public Integer getOrgLevel() {
+        return orgLevel;
+    }
+
+    public void setOrgLevel(Integer orgLevel) {
+        this.orgLevel = orgLevel;
+    }
+
+    public String getOrgPath() {
+        return orgPath;
+    }
+
+    public void setOrgPath(String orgPath) {
+        this.orgPath = orgPath;
+    }
+
+    public String getUnitType() {
+        return unitType;
+    }
+
+    public void setUnitType(String unitType) {
+        this.unitType = unitType;
+    }
+
+    public String getSyncSource() {
+        return syncSource;
+    }
+
+    public void setSyncSource(String syncSource) {
+        this.syncSource = syncSource;
+    }
+
+    public String getExternalSyncId() {
+        return externalSyncId;
+    }
+
+    public void setExternalSyncId(String externalSyncId) {
+        this.externalSyncId = externalSyncId;
+    }
+
+    public Long getDepartmentLeaderUserId() {
+        return departmentLeaderUserId;
+    }
+
+    public void setDepartmentLeaderUserId(Long departmentLeaderUserId) {
+        this.departmentLeaderUserId = departmentLeaderUserId;
+    }
+
+    public Long getOfficeLeaderUserId() {
+        return officeLeaderUserId;
+    }
+
+    public void setOfficeLeaderUserId(Long officeLeaderUserId) {
+        this.officeLeaderUserId = officeLeaderUserId;
+    }
+
+    public Integer getSortNo() {
+        return sortNo;
+    }
+
+    public void setSortNo(Integer sortNo) {
+        this.sortNo = sortNo;
     }
 
     public String getStatus() {

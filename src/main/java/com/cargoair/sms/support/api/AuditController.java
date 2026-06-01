@@ -1,7 +1,9 @@
 package com.cargoair.sms.support.api;
 
+import com.cargoair.sms.identity.application.AccessControlService;
 import com.cargoair.sms.shared.api.ApiResponse;
 import com.cargoair.sms.support.repository.AuditLogRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -14,14 +16,20 @@ import java.util.Map;
 @RequestMapping("/api/audit")
 public class AuditController {
 
-    private final AuditLogRepository auditLogRepository;
+    private static final String PERMISSION_OPERATION_LOG_VIEW = "sms:operation-log:view";
 
-    public AuditController(AuditLogRepository auditLogRepository) {
+    private final AuditLogRepository auditLogRepository;
+    private final AccessControlService accessControlService;
+
+    public AuditController(AuditLogRepository auditLogRepository,
+                           AccessControlService accessControlService) {
         this.auditLogRepository = auditLogRepository;
+        this.accessControlService = accessControlService;
     }
 
     @GetMapping("/events")
-    public ApiResponse<List<Map<String, Object>>> latestEvents() {
+    public ApiResponse<List<Map<String, Object>>> latestEvents(HttpServletRequest request) {
+        accessControlService.requirePermission(accessControlService.resolveUsername(request), PERMISSION_OPERATION_LOG_VIEW);
         List<Map<String, Object>> body = auditLogRepository.findTop50ByOrderByCreatedAtDesc().stream()
                 .map(event -> {
                     Map<String, Object> row = new LinkedHashMap<>();

@@ -17,3 +17,4 @@ frontend/vite-dev*.log
 .DS_Store
 Thumbs.db
 ops/tmp-*
+ops/mysql/backups/

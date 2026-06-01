@@ -1,153 +1,101 @@
 import { SMS_PERMISSIONS, type SmsPermission } from "@/lib/sms-access";
-import type { CurrentUser, RectificationStatus, RectificationTaskItem, ReportListItem } from "@/lib/sms-types";
+import type { CurrentUser, RectificationTaskItem, ReportListItem } from "@/lib/sms-types";
 
-export interface WorkflowTodoItem {
-  key: string;
-  kind: "report" | "rectification";
-  title: string;
-  reportNo: string;
-  taskNo: string | null;
-  stage: string;
-  status: string;
-  dueDate: string | null;
-  roleHint: string;
-  actionHash: string;
-  actionLabel: string;
-}
+export type RectificationViewMode = "rectification" | "department" | "verification";
 
-export function canLoadRectificationTodos(permissions: Set<SmsPermission>) {
-  return (
-    permissions.has(SMS_PERMISSIONS.rectificationTaskView) ||
-    permissions.has(SMS_PERMISSIONS.departmentWorkbenchView) ||
-    permissions.has(SMS_PERMISSIONS.safetyVerificationView)
-  );
-}
-
-function resolveReportRole(report: ReportListItem, currentUser: CurrentUser | null, permissions: Set<SmsPermission>) {
-  if (!currentUser || String(report.currentAssigneeId) !== String(currentUser.userId)) {
-    return "";
-  }
-
-  if (permissions.has(SMS_PERMISSIONS.reportCenterReview) && report.status === "SUBMITTED") {
-    return "安全管理员待初审";
-  }
-  if (permissions.has(SMS_PERMISSIONS.reportCenterAssignDepartment) && report.status === "UNDER_REVIEW") {
-    return "安全管理员待分派责任部门";
-  }
-
-  return "";
-}
-
-export function resolveRectificationRole(task: RectificationTaskItem, currentUser: CurrentUser | null, permissions: Set<SmsPermission>) {
+export function resolveReportRoleHint(report: ReportListItem, currentUser: CurrentUser | null, permissions: ReadonlySet<SmsPermission>) {
   if (!currentUser) {
     return "";
   }
 
-  const normalizedUserId = String(currentUser.userId);
-  if (task.status === "PENDING_ACCEPT" && String(task.departmentContactId) === normalizedUserId && permissions.has(SMS_PERMISSIONS.departmentWorkbenchAccept)) {
-    return "部门接口人待接收";
+  const currentUserId = String(currentUser.userId);
+  if (permissions.has(SMS_PERMISSIONS.reportCenterReview) && report.status === "SUBMITTED" && String(report.currentAssigneeId) === currentUserId) {
+    return "信息管理员待初审";
   }
   if (
-    task.status === "PENDING_INTERNAL_ASSIGN" &&
-    String(task.departmentContactId) === normalizedUserId &&
-    permissions.has(SMS_PERMISSIONS.departmentWorkbenchInternalAssign)
+    permissions.has(SMS_PERMISSIONS.reportCenterAssignDepartment) &&
+    report.status === "UNDER_REVIEW" &&
+    String(report.currentAssigneeId) === currentUserId
   ) {
-    return "部门接口人待内部分发";
-  }
-  if (task.status === "PENDING_PLAN_SUBMIT" && String(task.assigneeId) === normalizedUserId && permissions.has(SMS_PERMISSIONS.rectificationTaskSubmitPlan)) {
-    return "责任人待提交整改计划";
+    return "信息管理员待分派责任部门";
   }
   if (
-    task.status === "PENDING_PLAN_APPROVAL" &&
-    String(task.departmentApproverId) === normalizedUserId &&
-    permissions.has(SMS_PERMISSIONS.departmentWorkbenchApprovePlan)
+    permissions.has(SMS_PERMISSIONS.departmentWorkbenchAccept) &&
+    report.status === "DEPT_ASSIGNED" &&
+    String(report.departmentContactId) === currentUserId
   ) {
-    return "部门负责人待审批计划";
+    return "系统接口人待接收";
   }
   if (
-    ["IMPLEMENTING", "REJECTED_TO_IMPLEMENT", "RECTIFYING"].includes(task.status) &&
-    String(task.assigneeId) === normalizedUserId &&
-    permissions.has(SMS_PERMISSIONS.rectificationTaskSubmitResult)
+    permissions.has(SMS_PERMISSIONS.reportCenterView) &&
+    [
+      "INTERNAL_DISPATCHED",
+      "PLAN_PENDING_APPROVAL",
+      "PENDING_SAFETY_OFFICE_PLAN_APPROVAL",
+      "IMPLEMENTING",
+      "COMPLETION_PENDING_APPROVAL",
+      "PENDING_DEPARTMENT_JUDGMENT",
+      "PENDING_DEPARTMENT_OWNER_APPROVAL",
+      "PENDING_SAFETY_AUDITOR_ASSIGNMENT",
+      "PENDING_SAFETY_AUDITOR_CERTIFICATION",
+      "PENDING_OFFICE_LEADER_FINAL_APPROVAL",
+      "PENDING_SYSTEM_OWNER_CLOSE_APPROVAL",
+      "PENDING_VERIFICATION",
+    ].includes(report.status) &&
+    String(report.departmentContactId) === currentUserId
   ) {
-    return "责任人待提交整改结果";
-  }
-  if (
-    task.status === "PENDING_COMPLETION_APPROVAL" &&
-    String(task.departmentApproverId) === normalizedUserId &&
-    permissions.has(SMS_PERMISSIONS.departmentWorkbenchApproveCompletion)
-  ) {
-    return "部门负责人待审批完工";
-  }
-  if (task.status === "PENDING_VERIFICATION" && permissions.has(SMS_PERMISSIONS.safetyVerificationVerify)) {
-    return "安全管理员待验证";
+    return "系统接口人待查看处理进度";
   }
   return "";
 }
 
-export function resolveRectificationTarget(status: RectificationStatus) {
-  if (["PENDING_ACCEPT", "PENDING_INTERNAL_ASSIGN", "PENDING_PLAN_APPROVAL", "PENDING_COMPLETION_APPROVAL"].includes(status)) {
-    return { hash: "#/department-workbench", label: "进入部门处理台" };
+export function isReportActionableForCurrentUser(report: ReportListItem, currentUser: CurrentUser | null, permissions: ReadonlySet<SmsPermission>) {
+  return Boolean(resolveReportRoleHint(report, currentUser, permissions));
+}
+
+export function matchesRectificationMode(task: RectificationTaskItem, mode: RectificationViewMode, currentUser: CurrentUser | null) {
+  if (!currentUser) {
+    return false;
   }
-  if (status === "PENDING_VERIFICATION") {
-    return { hash: "#/safety-verification", label: "进入安全验证" };
+  const userId = String(currentUser.userId);
+  const roles = [...(currentUser.roles ?? []), ...(currentUser.businessRoles ?? [])];
+  if (task.status === "CLOSED") {
+    if (mode === "department") {
+      return [task.departmentContactId, task.departmentApproverId, task.currentHandlerId].some((id) => id != null && String(id) === userId);
+    }
+    if (mode === "verification") {
+      return [task.safetyContactId, task.safetyAuditorId, task.verificationAssigneeId, task.safetySystemOwnerId, task.currentHandlerId].some(
+        (id) => id != null && String(id) === userId,
+      );
+    }
+    return String(task.assigneeId) === userId;
   }
-  return { hash: "#/rectification-tasks", label: "进入整改任务台" };
-}
-
-export function buildReportTodos(reports: ReportListItem[], currentUser: CurrentUser | null, permissions: Set<SmsPermission>): WorkflowTodoItem[] {
-  return reports.flatMap((report) => {
-    const roleHint = resolveReportRole(report, currentUser, permissions);
-    if (!roleHint) {
-      return [];
+  if (mode === "department") {
+    if (["PENDING_ACCEPT", "PENDING_INTERNAL_ASSIGN", "PENDING_DEPARTMENT_JUDGMENT"].includes(task.status)) {
+      return String(task.departmentContactId) === userId;
     }
-    return [
-      {
-        key: `report-${report.reportNo}`,
-        kind: "report" as const,
-        title: report.title,
-        reportNo: report.reportNo,
-        taskNo: null,
-        stage: report.currentStage,
-        status: report.status,
-        dueDate: report.createdAt,
-        roleHint,
-        actionHash: "#/report-center",
-        actionLabel: "进入报告中心",
-      },
-    ];
-  });
-}
-
-export function buildRectificationTodos(tasks: RectificationTaskItem[], currentUser: CurrentUser | null, permissions: Set<SmsPermission>): WorkflowTodoItem[] {
-  return tasks.flatMap((task) => {
-    const roleHint = resolveRectificationRole(task, currentUser, permissions);
-    if (!roleHint) {
-      return [];
+    if (["PENDING_PLAN_APPROVAL", "PENDING_COMPLETION_APPROVAL", "PENDING_OFFICE_LEADER_FINAL_APPROVAL"].includes(task.status)) {
+      return String(task.departmentApproverId) === userId;
     }
-    const target = resolveRectificationTarget(task.status);
-    return [
-      {
-        key: `rectification-${task.taskNo}-${roleHint}`,
-        kind: "rectification" as const,
-        title: task.reportTitle?.trim() || task.sourceNo || task.taskNo,
-        reportNo: task.sourceNo,
-        taskNo: task.taskNo,
-        stage: task.currentStage,
-        status: task.status,
-        dueDate: task.dueDate,
-        roleHint,
-        actionHash: target.hash,
-        actionLabel: target.label,
-      },
-    ];
-  });
-}
-
-export function buildWorkflowTodos(
-  reports: ReportListItem[],
-  tasks: RectificationTaskItem[],
-  currentUser: CurrentUser | null,
-  permissions: Set<SmsPermission>,
-) {
-  return [...buildReportTodos(reports, currentUser, permissions), ...buildRectificationTodos(tasks, currentUser, permissions)];
+    if (["PENDING_DEPARTMENT_OWNER_APPROVAL", "PENDING_SYSTEM_OWNER_CLOSE_APPROVAL"].includes(task.status)) {
+      return String(task.currentHandlerId) === userId;
+    }
+    return false;
+  }
+  if (mode === "verification") {
+    if (task.status === "PENDING_SAFETY_OFFICE_PLAN_APPROVAL") {
+      return roles.includes("SAFETY_OFFICE_LEADER") && (!task.currentHandlerId || String(task.currentHandlerId) === userId);
+    }
+    if (task.status === "PENDING_SAFETY_AUDITOR_ASSIGNMENT") {
+      return !task.currentHandlerId || String(task.currentHandlerId) === userId;
+    }
+    if (task.status === "PENDING_OFFICE_LEADER_FINAL_APPROVAL") {
+      return roles.includes("SAFETY_OFFICE_LEADER") && String(task.currentHandlerId || task.departmentApproverId) === userId;
+    }
+    if (task.status === "PENDING_SYSTEM_OWNER_CLOSE_APPROVAL") {
+      return roles.includes("SAFETY_SYSTEM_OWNER") && String(task.currentHandlerId || task.safetySystemOwnerId) === userId;
+    }
+    return ["PENDING_SAFETY_AUDITOR_CERTIFICATION", "PENDING_VERIFICATION"].includes(task.status) && String(task.verificationAssigneeId) === userId;
+  }
+  return String(task.assigneeId) === userId && ["PENDING_PLAN_SUBMIT", "IMPLEMENTING", "REJECTED_TO_IMPLEMENT", "RECTIFYING"].includes(task.status);
 }

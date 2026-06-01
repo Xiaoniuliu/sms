@@ -24,6 +24,9 @@ public class RoleEntity {
     @Column(name = "role_scope")
     private String roleScope;
 
+    @Column(name = "role_category")
+    private String roleCategory;
+
     @Column
     private String status;
 
@@ -53,6 +56,14 @@ public class RoleEntity {
 
     public void setRoleScope(String roleScope) {
         this.roleScope = roleScope;
+    }
+
+    public String getRoleCategory() {
+        return roleCategory;
+    }
+
+    public void setRoleCategory(String roleCategory) {
+        this.roleCategory = roleCategory;
     }
 
     public String getStatus() {

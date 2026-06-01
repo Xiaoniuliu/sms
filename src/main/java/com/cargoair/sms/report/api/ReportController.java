@@ -26,9 +26,14 @@ public class ReportController {
 
     private static final String REPORT_CENTER_VIEW = "sms:report-center:view";
     private static final String MY_REPORT_VIEW = "sms:my-report:view";
-    private static final String REPORT_CENTER_REVIEW = "sms:report-center:review";
-    private static final String REPORT_CENTER_ASSIGN_DEPARTMENT = "sms:report-center:assign-department";
-    private static final String DEPARTMENT_WORKBENCH_INTERNAL_ASSIGN = "sms:department-workbench:internal-assign";
+    private static final String REPORT_VOLUNTARY_VIEW = "sms:report-voluntary:view";
+    private static final String REPORT_CENTER_REVIEW = "sms:report-center:review-initial";
+    private static final String REPORT_CENTER_REVIEW_LEGACY = "sms:report-center:review";
+    private static final String REPORT_CENTER_ASSIGN_DEPARTMENT = "sms:report-center:assign-responsibility";
+    private static final String REPORT_CENTER_ASSIGN_DEPARTMENT_LEGACY = "sms:report-center:assign-department";
+    private static final String REPORT_CENTER_COMPLETE_MANDATORY_FORM = "sms:report-center:complete-mandatory-form";
+    private static final String DEPARTMENT_WORKBENCH_INTERNAL_ASSIGN = "sms:rectification:internal-dispatch";
+    private static final String DEPARTMENT_WORKBENCH_INTERNAL_ASSIGN_LEGACY = "sms:department-workbench:internal-assign";
 
     private final ReportApplicationService reportApplicationService;
     private final AccessControlService accessControlService;
@@ -42,11 +47,17 @@ public class ReportController {
     @GetMapping
     public ApiResponse<List<Map<String, Object>>> list(@RequestParam(required = false) String status,
                                                        @RequestParam(required = false) String type,
+                                                       @RequestParam(defaultValue = "false") boolean onlyMine,
                                                        HttpServletRequest request) {
         String username = accessControlService.resolveUsername(request);
-        accessControlService.requireAnyPermission(username, REPORT_CENTER_VIEW, MY_REPORT_VIEW);
-        boolean onlyMine = !accessControlService.hasPermission(username, REPORT_CENTER_VIEW);
-        return ApiResponse.success(reportApplicationService.list(status, type, username, onlyMine));
+        accessControlService.requireAnyPermission(username, REPORT_CENTER_VIEW, MY_REPORT_VIEW, REPORT_VOLUNTARY_VIEW);
+        if (accessControlService.hasPermission(username, REPORT_CENTER_VIEW)) {
+            return ApiResponse.success(reportApplicationService.list(status, type, username, onlyMine, !canViewSubmitterIdentity(username)));
+        }
+        if (onlyMine || !accessControlService.hasPermission(username, REPORT_VOLUNTARY_VIEW)) {
+            return ApiResponse.success(reportApplicationService.list(status, type, username, true));
+        }
+        return ApiResponse.success(reportApplicationService.list(status, ReportType.VOLUNTARY.name(), username, false, true));
     }
 
     @PostMapping
@@ -65,9 +76,12 @@ public class ReportController {
     public ApiResponse<Map<String, Object>> detail(@PathVariable String reportNo,
                                                    HttpServletRequest request) {
         String username = accessControlService.resolveUsername(request);
-        accessControlService.requireAnyPermission(username, REPORT_CENTER_VIEW, MY_REPORT_VIEW);
+        accessControlService.requireAnyPermission(username, REPORT_CENTER_VIEW, MY_REPORT_VIEW, REPORT_VOLUNTARY_VIEW);
         if (accessControlService.hasPermission(username, REPORT_CENTER_VIEW)) {
-            return ApiResponse.success(reportApplicationService.detail(reportNo));
+            return ApiResponse.success(reportApplicationService.detailForViewer(reportNo, username, canViewSubmitterIdentity(username)));
+        }
+        if (accessControlService.hasPermission(username, REPORT_VOLUNTARY_VIEW)) {
+            return ApiResponse.success(reportApplicationService.detailForVoluntaryViewer(reportNo, username));
         }
         return ApiResponse.success(reportApplicationService.detailForReporter(reportNo, username));
     }
@@ -76,17 +90,31 @@ public class ReportController {
     public ApiResponse<Map<String, Object>> review(@PathVariable String reportNo,
                                                    @Valid @RequestBody ReviewReportRequest request,
                                                    HttpServletRequest httpRequest) {
-        accessControlService.requirePermission(accessControlService.resolveUsername(httpRequest), REPORT_CENTER_REVIEW);
-        return ApiResponse.success("Report review placeholder ready", reportApplicationService.review(reportNo, request));
+        String username = accessControlService.resolveUsername(httpRequest);
+        accessControlService.requireAnyPermission(username, REPORT_CENTER_REVIEW, REPORT_CENTER_REVIEW_LEGACY);
+        requireCurrentActor(username, request.reviewer());
+        return ApiResponse.success("Report review completed", reportApplicationService.review(reportNo, request));
     }
 
-    @PostMapping("/{reportNo}/assign")
-    public ApiResponse<Map<String, Object>> assign(@PathVariable String reportNo,
-                                                   @Valid @RequestBody AssignReportRequest request,
-                                                   HttpServletRequest httpRequest) {
+    @PostMapping("/{reportNo}/mandatory-form")
+    public ApiResponse<Map<String, Object>> completeMandatoryForm(@PathVariable String reportNo,
+                                                                  @Valid @RequestBody MandatoryFormCompletionRequest request,
+                                                                  HttpServletRequest httpRequest) {
         String username = accessControlService.resolveUsername(httpRequest);
-        accessControlService.requirePermission(username, REPORT_CENTER_ASSIGN_DEPARTMENT);
-        return ApiResponse.success("Report assignment placeholder ready", reportApplicationService.assignDepartment(reportNo, request, accessControlService.resolveUserId(username)));
+        accessControlService.requirePermission(username, REPORT_CENTER_COMPLETE_MANDATORY_FORM);
+        requireCurrentActor(username, request.operatorId());
+        return ApiResponse.success(reportApplicationService.completeMandatoryForm(reportNo, request));
+    }
+
+    // Compatibility alias retained for older clients; prefer /{reportNo}/assign-department.
+    @Deprecated(since = "2026-05", forRemoval = false)
+    @PostMapping("/{reportNo}/assign")
+    public ApiResponse<Map<String, Object>> assignCompatibility(@PathVariable String reportNo,
+                                                                 @Valid @RequestBody AssignReportRequest request,
+                                                                 HttpServletRequest httpRequest) {
+        String username = accessControlService.resolveUsername(httpRequest);
+        accessControlService.requireAnyPermission(username, REPORT_CENTER_ASSIGN_DEPARTMENT, REPORT_CENTER_ASSIGN_DEPARTMENT_LEGACY);
+        return ApiResponse.success("Report assignment completed", reportApplicationService.assignDepartment(reportNo, request, accessControlService.resolveUserId(username)));
     }
 
     @PostMapping("/{reportNo}/assign-department")
@@ -94,7 +122,7 @@ public class ReportController {
                                                              @Valid @RequestBody AssignReportRequest request,
                                                              HttpServletRequest httpRequest) {
         String username = accessControlService.resolveUsername(httpRequest);
-        accessControlService.requirePermission(username, REPORT_CENTER_ASSIGN_DEPARTMENT);
+        accessControlService.requireAnyPermission(username, REPORT_CENTER_ASSIGN_DEPARTMENT, REPORT_CENTER_ASSIGN_DEPARTMENT_LEGACY);
         return ApiResponse.success(reportApplicationService.assignDepartment(reportNo, request, accessControlService.resolveUserId(username)));
     }
 
@@ -102,8 +130,21 @@ public class ReportController {
     public ApiResponse<Map<String, Object>> internalAssign(@PathVariable String reportNo,
                                                            @Valid @RequestBody InternalAssignRequest request,
                                                            HttpServletRequest httpRequest) {
-        accessControlService.requirePermission(accessControlService.resolveUsername(httpRequest), DEPARTMENT_WORKBENCH_INTERNAL_ASSIGN);
+        String username = accessControlService.resolveUsername(httpRequest);
+        accessControlService.requireAnyPermission(username, DEPARTMENT_WORKBENCH_INTERNAL_ASSIGN, DEPARTMENT_WORKBENCH_INTERNAL_ASSIGN_LEGACY);
+        requireCurrentActor(username, request.operatorId());
         return ApiResponse.success(reportApplicationService.internalAssign(reportNo, request));
+    }
+
+    private void requireCurrentActor(String username, String actorId) {
+        Long currentUserId = accessControlService.resolveUserId(username);
+        if (!String.valueOf(currentUserId).equals(actorId)) {
+            throw new org.springframework.security.access.AccessDeniedException("请求操作者与当前登录用户不一致");
+        }
+    }
+
+    private boolean canViewSubmitterIdentity(String username) {
+        return "sms.admin".equals(username);
     }
 
     public record SubmitReportRequest(
@@ -121,18 +162,33 @@ public class ReportController {
             String attachmentDraftNo) {
     }
 
-    public record ReviewReportRequest(@NotBlank String reviewer, @NotBlank String decision, String comment) {
+    public record ReviewReportRequest(@NotBlank String reviewer,
+                                      @NotBlank String decision,
+                                      String comment,
+                                      Boolean startMandatoryReport,
+                                      Boolean startRiskAssessment,
+                                      Boolean startEventInvestigation,
+                                      Map<String, Object> mandatoryReport,
+                                      Map<String, Object> riskAssessment,
+                                      Map<String, Object> eventInvestigation,
+                                      List<String> attachmentNos) {
+    }
+
+    public record MandatoryFormCompletionRequest(@NotBlank String operatorId,
+                                                 Map<String, Object> mandatoryForm,
+                                                 String comment,
+                                                 List<String> attachmentNos) {
     }
 
     public record AssignReportRequest(@NotBlank String assignedOrgCode,
                                       @NotBlank String departmentContactUserId,
-                                      @NotBlank String departmentApproverUserId,
-                                      String comment) {
+                                      String comment,
+                                      List<String> attachmentNos) {
     }
 
     public record InternalAssignRequest(@NotBlank String operatorId,
                                         @NotBlank String assigneeUserId,
-                                        @NotBlank String departmentApproverUserId,
-                                        String comment) {
+                                        String comment,
+                                        List<String> attachmentNos) {
     }
 }

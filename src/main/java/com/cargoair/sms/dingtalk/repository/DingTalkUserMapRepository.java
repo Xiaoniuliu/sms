@@ -8,6 +8,8 @@ import java.util.Optional;
 
 public interface DingTalkUserMapRepository extends JpaRepository<DingTalkUserMapEntity, Long> {
 
+    Optional<DingTalkUserMapEntity> findByUserId(Long userId);
+
     Optional<DingTalkUserMapEntity> findByDingTalkUserIdAndActiveFlag(String dingTalkUserId, Integer activeFlag);
 
     Optional<DingTalkUserMapEntity> findByDingTalkUnionIdAndActiveFlag(String dingTalkUnionId, Integer activeFlag);

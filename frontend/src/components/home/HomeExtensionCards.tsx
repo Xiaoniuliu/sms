@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 const extensionCards = [
   {
     title: "行业安全信息",
-    description: "预留行业动态、安全事件快报和监管通告入口，后续可直接替换为真实资讯源。",
+    description: "预留行业动态、安全事件快报和监管通告入口，后续可直接替换成真实资讯源。",
     icon: Newspaper,
     bullets: ["行业快报卡片位", "监管通告卡片位", "经验反馈卡片位"],
   },

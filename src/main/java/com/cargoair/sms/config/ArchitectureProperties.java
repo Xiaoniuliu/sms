@@ -2,11 +2,15 @@ package com.cargoair.sms.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @ConfigurationProperties(prefix = "sms")
 public class ArchitectureProperties {
 
     private final DingTalk dingTalk = new DingTalk();
     private final Storage storage = new Storage();
+    private final Web web = new Web();
 
     public DingTalk getDingTalk() {
         return dingTalk;
@@ -16,9 +20,13 @@ public class ArchitectureProperties {
         return storage;
     }
 
+    public Web getWeb() {
+        return web;
+    }
+
     public static class DingTalk {
         private boolean enabled = true;
-        private boolean mockEnabled = true;
+        private boolean mockEnabled = false;
         private String mockPrefix = "mock:";
         private String appKey = "replace-me";
         private String appSecret = "replace-me";
@@ -75,6 +83,8 @@ public class ArchitectureProperties {
 
     public static class Storage {
         private String attachmentRoot = "data/attachments";
+        private long unsubmittedAttachmentTtlHours = 48;
+        private boolean unsubmittedAttachmentCleanupEnabled = true;
 
         public String getAttachmentRoot() {
             return attachmentRoot;
@@ -82,6 +92,45 @@ public class ArchitectureProperties {
 
         public void setAttachmentRoot(String attachmentRoot) {
             this.attachmentRoot = attachmentRoot;
+        }
+
+        public long getUnsubmittedAttachmentTtlHours() {
+            return unsubmittedAttachmentTtlHours;
+        }
+
+        public void setUnsubmittedAttachmentTtlHours(long unsubmittedAttachmentTtlHours) {
+            this.unsubmittedAttachmentTtlHours = unsubmittedAttachmentTtlHours;
+        }
+
+        public boolean isUnsubmittedAttachmentCleanupEnabled() {
+            return unsubmittedAttachmentCleanupEnabled;
+        }
+
+        public void setUnsubmittedAttachmentCleanupEnabled(boolean unsubmittedAttachmentCleanupEnabled) {
+            this.unsubmittedAttachmentCleanupEnabled = unsubmittedAttachmentCleanupEnabled;
+        }
+    }
+
+    public static class Web {
+        private final Cors cors = new Cors();
+
+        public Cors getCors() {
+            return cors;
+        }
+    }
+
+    public static class Cors {
+        private List<String> allowedOriginPatterns = new ArrayList<>(List.of(
+                "http://localhost:*",
+                "http://127.0.0.1:*"
+        ));
+
+        public List<String> getAllowedOriginPatterns() {
+            return allowedOriginPatterns;
+        }
+
+        public void setAllowedOriginPatterns(List<String> allowedOriginPatterns) {
+            this.allowedOriginPatterns = allowedOriginPatterns == null ? List.of() : allowedOriginPatterns;
         }
     }
 }

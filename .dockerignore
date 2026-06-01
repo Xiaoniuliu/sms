@@ -1,0 +1,12 @@
+.git
+.idea
+.vscode
+target
+frontend/dist
+frontend/node_modules
+frontend/.npm-cache
+tmp-verification
+.local
+data
+*.log
+*.zip

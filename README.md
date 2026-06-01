@@ -10,9 +10,11 @@
 
 当前开发与联调口径已经统一：
 
-- 本地快速启动默认仍可使用 H2
-- 一期目标联调与演示环境以 MySQL 8 为准
+- 后端开发、前后端联调、流程闭环验证和验收一律使用真实 MySQL 8
+- H2 已弃用；H2 或内存库结果不能作为修复、回归或验收通过依据
 - `docker-compose.yml` 已与 MySQL 口径对齐
+- Docker 测试发布必须保留 MySQL 数据卷和附件卷，禁止 `docker compose down -v`
+- Docker 测试发布硬规则见 `docs/superpowers/specs/2026-05-21-docker-test-deployment-rules.md`
 
 ## 当前落地内容
 
@@ -34,16 +36,12 @@
 
 ## 运行方式
 
-默认本地快速运行：
-
-```bash
-mvn spring-boot:run
-```
-
-使用 MySQL 作为联调环境运行：
+本地后端运行必须启用 MySQL profile：
 
 ```bash
 $env:SERVER_PORT='8080'
+$env:SMS_DB_USERNAME='root'
+$env:SMS_DB_PASSWORD='admin123'
 mvn -DskipTests "-Dspring-boot.run.profiles=mysql" spring-boot:run
 ```
 
@@ -52,6 +50,15 @@ mvn -DskipTests "-Dspring-boot.run.profiles=mysql" spring-boot:run
 ```bash
 docker compose up --build
 ```
+
+测试服务器更新应用时优先使用：
+
+```bash
+docker compose build sms-app
+docker compose up -d
+```
+
+不要在测试服务器执行 `docker compose down -v`，否则会删除 MySQL 和附件持久化数据。
 
 前端本地运行：
 
@@ -68,8 +75,10 @@ npm run dev
 后端测试：
 
 ```bash
-mvn test
+mvn test -Dspring.profiles.active=mysql
 ```
+
+如果某个 isolated test 仍临时使用 H2，只能作为补充信号；任何流程闭环、接口联调、修复验收都必须重新在 MySQL 上验证。
 
 前端构建：
 

@@ -22,4 +22,23 @@ export default defineConfig({
             },
         },
     },
+    build: {
+        chunkSizeWarningLimit: 900,
+        rollupOptions: {
+            output: {
+                manualChunks: function (id) {
+                    if (!id.includes("node_modules")) {
+                        return undefined;
+                    }
+                    if (id.includes("@douyinfe/semi-ui") || id.includes("@douyinfe/semi-icons")) {
+                        return "vendor-semi";
+                    }
+                    if (id.includes("lucide-react")) {
+                        return "vendor-icons";
+                    }
+                    return undefined;
+                },
+            },
+        },
+    },
 });

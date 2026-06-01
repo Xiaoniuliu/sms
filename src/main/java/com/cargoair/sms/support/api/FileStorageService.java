@@ -135,6 +135,19 @@ public class FileStorageService {
         return new StoredFile(path, originalFileName(path.getFileName().toString()), detectContentType(path), Files.size(path));
     }
 
+    public void deleteByFileKey(String fileKey) throws IOException {
+        String normalizedKey = fileKey == null ? "" : fileKey.replace("\\", "/").trim();
+        if (normalizedKey.isBlank() || normalizedKey.contains("..")) {
+            throw new IllegalArgumentException("非法文件标识");
+        }
+        Path root = attachmentRoot();
+        Path path = root.resolve(normalizedKey).normalize();
+        if (!path.startsWith(root)) {
+            throw new IllegalArgumentException("非法文件路径");
+        }
+        Files.deleteIfExists(path);
+    }
+
     private Map<String, Object> toSummary(String businessType,
                                           String businessNo,
                                           Path path,

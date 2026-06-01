@@ -1,16 +1,12 @@
 package com.cargoair.sms.identity.api;
 
-import com.cargoair.sms.identity.application.IdentityQueryService;
-import com.cargoair.sms.identity.domain.OrganizationEntity;
-import com.cargoair.sms.identity.domain.RoleEntity;
-import com.cargoair.sms.identity.domain.UserEntity;
-import com.cargoair.sms.identity.domain.UserRoleEntity;
-import com.cargoair.sms.identity.repository.OrganizationRepository;
-import com.cargoair.sms.identity.repository.RoleRepository;
-import com.cargoair.sms.identity.repository.UserRepository;
-import com.cargoair.sms.identity.repository.UserRoleRepository;
+import com.cargoair.sms.identity.application.AccessControlService;
+import com.cargoair.sms.identity.application.RoleAssignmentCommand;
+import com.cargoair.sms.identity.application.UserCommandService;
+import com.cargoair.sms.identity.application.UserCommand;
+import com.cargoair.sms.identity.application.query.UserDirectoryQueryService;
 import com.cargoair.sms.shared.api.ApiResponse;
-import jakarta.transaction.Transactional;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,119 +20,119 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
 
-    private final IdentityQueryService identityQueryService;
-    private final UserRepository userRepository;
-    private final OrganizationRepository organizationRepository;
-    private final RoleRepository roleRepository;
-    private final UserRoleRepository userRoleRepository;
+    private static final String PERMISSION_USER_VIEW = "sms:user:view";
+    private static final String PERMISSION_USER_EDIT = "sms:user:edit";
 
-    public UserController(IdentityQueryService identityQueryService,
-                          UserRepository userRepository,
-                          OrganizationRepository organizationRepository,
-                          RoleRepository roleRepository,
-                          UserRoleRepository userRoleRepository) {
-        this.identityQueryService = identityQueryService;
-        this.userRepository = userRepository;
-        this.organizationRepository = organizationRepository;
-        this.roleRepository = roleRepository;
-        this.userRoleRepository = userRoleRepository;
+    private final UserDirectoryQueryService userDirectoryQueryService;
+    private final AccessControlService accessControlService;
+    private final UserCommandService userCommandService;
+
+    public UserController(UserDirectoryQueryService userDirectoryQueryService,
+                          AccessControlService accessControlService,
+                          UserCommandService userCommandService) {
+        this.userDirectoryQueryService = userDirectoryQueryService;
+        this.accessControlService = accessControlService;
+        this.userCommandService = userCommandService;
     }
 
     @GetMapping
-    public ApiResponse<List<Map<String, Object>>> list(@RequestParam(required = false) String orgCode) {
-        return ApiResponse.success(identityQueryService.users(orgCode));
+    public ApiResponse<List<Map<String, Object>>> list(@RequestParam(required = false) String unitCode,
+                                                       HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_USER_VIEW);
+        return ApiResponse.success(userDirectoryQueryService.users(unitCode));
     }
 
-    @Transactional
     @PostMapping
-    public ApiResponse<?> create(@Valid @RequestBody UserRequest request) {
-        if (userRepository.findByUsername(request.username()).isPresent()) {
-            throw new IllegalArgumentException("用户名已存在");
-        }
-        UserEntity entity = new UserEntity();
-        applyUser(entity, request);
-        entity.setPasswordHash(request.password() == null || request.password().isBlank() ? "Sms@123456" : request.password().trim());
-        entity.setStatus("A");
-        userRepository.save(entity);
-        saveUserRoles(entity.getId(), request.roleCodes());
-        return ApiResponse.success(Map.of("username", entity.getUsername(), "status", entity.getStatus()));
+    public ApiResponse<?> create(@Valid @RequestBody UserRequest request,
+                                 HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_USER_EDIT);
+        return ApiResponse.success(userCommandService.create(toUserCommand(request)));
     }
 
-    @Transactional
     @PutMapping("/{username}")
     public ApiResponse<?> update(@PathVariable String username,
-                                 @Valid @RequestBody UserRequest request) {
-        UserEntity entity = userRepository.findByUsername(username).orElseThrow();
-        if (!entity.getUsername().equals(request.username().trim())) {
-            throw new IllegalArgumentException("用户名不允许在编辑时修改");
-        }
-        applyUser(entity, request);
-        if (request.password() != null && !request.password().isBlank()) {
-            entity.setPasswordHash(request.password().trim());
-        }
-        userRepository.save(entity);
-        saveUserRoles(entity.getId(), request.roleCodes());
-        return ApiResponse.success(Map.of("username", entity.getUsername(), "status", entity.getStatus()));
+                                 @Valid @RequestBody UserRequest request,
+                                 HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_USER_EDIT);
+        return ApiResponse.success(userCommandService.update(username, toUserCommand(request)));
+    }
+
+    @PostMapping("/{username}/structural-post")
+    public ApiResponse<?> assignStructuralPosts(@PathVariable String username,
+                                                @Valid @RequestBody RoleAssignmentRequest request,
+                                                HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_USER_EDIT);
+        return ApiResponse.success(userCommandService.assignStructuralPosts(username, new RoleAssignmentCommand(request.roleCodes())));
+    }
+
+    @PostMapping("/{username}/business-roles")
+    public ApiResponse<?> assignBusinessRoles(@PathVariable String username,
+                                              @Valid @RequestBody RoleAssignmentRequest request,
+                                              HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_USER_EDIT);
+        return ApiResponse.success(userCommandService.assignBusinessRoles(username, new RoleAssignmentCommand(request.roleCodes())));
     }
 
     @PostMapping("/{username}/disable")
-    public ApiResponse<?> disable(@PathVariable String username) {
-        UserEntity entity = userRepository.findByUsername(username).orElseThrow();
-        entity.setStatus("I");
-        userRepository.save(entity);
-        return ApiResponse.success(Map.of("username", entity.getUsername(), "status", entity.getStatus()));
+    public ApiResponse<?> disable(@PathVariable String username,
+                                  HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_USER_EDIT);
+        return ApiResponse.success(userCommandService.disable(username));
     }
 
     @PostMapping("/{username}/enable")
-    public ApiResponse<?> enable(@PathVariable String username) {
-        UserEntity entity = userRepository.findByUsername(username).orElseThrow();
-        entity.setStatus("A");
-        userRepository.save(entity);
-        return ApiResponse.success(Map.of("username", entity.getUsername(), "status", entity.getStatus()));
+    public ApiResponse<?> enable(@PathVariable String username,
+                                 HttpServletRequest httpRequest) {
+        requirePermission(httpRequest, PERMISSION_USER_EDIT);
+        return ApiResponse.success(userCommandService.enable(username));
     }
 
-    private void applyUser(UserEntity entity, UserRequest request) {
-        OrganizationEntity organization = organizationRepository.findByOrgCode(request.orgCode().trim()).orElseThrow();
-        entity.setUsername(request.username().trim());
-        entity.setDisplayName(request.displayName().trim());
-        entity.setEmployeeNo(blankToNull(request.employeeNo()));
-        entity.setMobile(blankToNull(request.mobile()));
-        entity.setEmail(blankToNull(request.email()));
-        entity.setPostName(blankToNull(request.postName()));
-        entity.setOrgId(organization.getId());
+    private void requirePermission(HttpServletRequest request, String permission) {
+        accessControlService.requirePermission(accessControlService.resolveUsername(request), permission);
     }
 
-    private void saveUserRoles(Long userId, List<String> roleCodes) {
-        userRoleRepository.deleteByUserId(userId);
-        userRoleRepository.flush();
-        for (String roleCode : roleCodes == null ? List.<String>of() : roleCodes.stream().filter(Objects::nonNull).map(String::trim).filter(code -> !code.isBlank()).distinct().toList()) {
-            RoleEntity role = roleRepository.findByRoleCode(roleCode.trim()).orElseThrow();
-            UserRoleEntity mapping = new UserRoleEntity();
-            mapping.setUserId(userId);
-            mapping.setRoleId(role.getId());
-            userRoleRepository.save(mapping);
-        }
+    private UserCommand toUserCommand(UserRequest request) {
+        return new UserCommand(
+                request.username(),
+                request.displayName(),
+                request.companyCode(),
+                request.departmentCode(),
+                request.officeCode(),
+                request.unitCode(),
+                request.employeeNo(),
+                request.mobile(),
+                request.email(),
+                request.postName(),
+                request.password(),
+                request.userSource(),
+                request.structuralPosts(),
+                request.businessRoles(),
+                request.roleCodes());
     }
 
-    private String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+    public record RoleAssignmentRequest(List<String> roleCodes) {
     }
 
     public record UserRequest(
             @NotBlank String username,
             @NotBlank String displayName,
-            @NotBlank String orgCode,
+            String companyCode,
+            String departmentCode,
+            String officeCode,
+            String unitCode,
             String employeeNo,
             String mobile,
             String email,
             String postName,
             String password,
+            String userSource,
+            List<String> structuralPosts,
+            List<String> businessRoles,
             List<String> roleCodes) {
     }
 }

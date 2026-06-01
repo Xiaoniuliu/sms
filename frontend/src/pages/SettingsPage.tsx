@@ -6,6 +6,23 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetBody, SheetCloseButton, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  SmsActionDrawer,
+  SmsDataTable,
+  SmsDetailSection,
+  SmsFieldGrid,
+  SmsFilterBar,
+  SmsSelect,
+  SmsStatusTag,
+  SmsTableToolbar,
+  SmsTextArea,
+  SmsTextInput,
+  type SmsFilterField,
+  type SmsStatusTone,
+  type SmsTableColumn,
+} from "@/components/sms";
+import { WorkNotice, WorkSection, WorkSectionIntro } from "@/components/sms/work-surface";
+import { SMS_PERMISSIONS, type SmsPermission } from "@/lib/sms-access";
 import { smsApi } from "@/lib/sms-api";
 import type {
   AuditEvent,
@@ -29,6 +46,7 @@ type SettingsView =
 
 interface SettingsPageProps {
   view: SettingsView;
+  permissions: Set<SmsPermission>;
 }
 
 interface PageDefinition {
@@ -75,6 +93,14 @@ interface FlatOrganizationRow {
   status?: string;
 }
 
+type AuditEventRow = AuditEvent & {
+  id: string;
+};
+
+type MessageTemplateRow = MessageTemplateSummary & {
+  id: string;
+};
+
 const pageDefinitions: Record<SettingsView, PageDefinition> = {
   organizations: {
     title: "组织机构",
@@ -92,7 +118,7 @@ const pageDefinitions: Record<SettingsView, PageDefinition> = {
   },
   roles: {
     title: "角色权限",
-    description: "维护一期角色定义，明确安全管理员、部门接收人、部门负责人、整改责任人和报告人的职责边界。",
+    description: "维护一期角色定义，明确信息管理员、系统接口人、处室负责人、安全侧角色、整改责任人和报告提交人的职责边界。",
     accent: "基础数据",
     statusLabel: "角色权限已接真实数据",
     icon: ShieldCheck,
@@ -128,21 +154,27 @@ const pageDefinitions: Record<SettingsView, PageDefinition> = {
 };
 
 const ROLE_LABELS: Record<string, string> = {
-  SAFETY_ADMIN: "安全管理员",
-  DEPARTMENT_CONTACT: "部门接收人",
-  DEPARTMENT_MANAGER: "部门负责人",
-  RECTIFICATION_OWNER: "整改责任人",
-  REPORTER: "报告人",
+  SAFETY_ADMIN: "信息管理员",
+  DEPARTMENT_CONTACT: "系统接口人",
+  DEPARTMENT_MANAGER: "系统负责人",
+  RECTIFICATION_OWNER: "普通责任人",
+  REPORTER: "报告提交人",
+  SAFETY_OFFICE_LEADER: "安全处室负责人",
+  SAFETY_SYSTEM_CONTACT: "安全系统接口人",
+  SAFETY_AUDITOR: "安全审计员",
   SYSTEM_ADMIN: "系统管理员",
   SYSTEM_CONFIG_VIEW: "系统配置查看",
 };
 
 const ROLE_DESCRIPTIONS: Record<string, string> = {
-  SAFETY_ADMIN: "负责报告初审、分派责任部门和最终安全验证。",
-  DEPARTMENT_CONTACT: "负责部门接收、内部分发和部门内流转协同。",
-  DEPARTMENT_MANAGER: "负责整改计划审批和完工审批。",
+  SAFETY_ADMIN: "负责报告初审、启动转办模块和分派责任部门。",
+  DEPARTMENT_CONTACT: "负责本系统责任判断、整改接收和内部分发。",
+  DEPARTMENT_MANAGER: "负责系统责任审批和整改关闭审批。",
   RECTIFICATION_OWNER: "负责整改计划、整改实施和整改结果提交。",
   REPORTER: "负责报告填报、查看本人报告和个人待办。",
+  SAFETY_OFFICE_LEADER: "负责安全处室层面的整改计划审批。",
+  SAFETY_SYSTEM_CONTACT: "负责安全侧分发并指派安全审计员。",
+  SAFETY_AUDITOR: "负责专业再认证和整改证据复核。",
   SYSTEM_ADMIN: "负责基础数据、系统配置和账号维护。",
   SYSTEM_CONFIG_VIEW: "拥有系统配置只读能力，便于查阅基础配置。",
 };
@@ -182,14 +214,14 @@ const AUDIT_EVENT_LABELS: Record<string, string> = {
   LOGIN_FAILED: "登录失败",
   REPORT_CREATED: "新建报告",
   REPORT_REVIEWED: "报告初审",
-  REPORT_ASSIGNED: "分派责任部门",
+  REPORT_ASSIGNED: "分派责任处室",
   REPORT_INTERNAL_ASSIGNED: "部门内部流转",
   RECTIFICATION_ACCEPTED: "部门接收任务",
   RECTIFICATION_PLAN_SUBMITTED: "提交整改计划",
   RECTIFICATION_PLAN_APPROVED: "审批整改计划",
   RECTIFICATION_RESULT_SUBMITTED: "提交整改结果",
   RECTIFICATION_COMPLETION_APPROVED: "完工审批通过",
-  RECTIFICATION_VERIFIED: "安全验证",
+  RECTIFICATION_VERIFIED: "安全侧处理",
   FILE_UPLOADED: "上传附件",
 };
 
@@ -269,6 +301,14 @@ function getStatusVariant(status?: string): "default" | "success" | "warning" | 
   if (status === "I" || status === "FAILED") return "danger";
   if (status === "PENDING") return "warning";
   return "outline";
+}
+
+function getStatusTone(status?: string): SmsStatusTone {
+  const variant = getStatusVariant(status);
+  if (variant === "success") return "success";
+  if (variant === "danger") return "danger";
+  if (variant === "warning") return "warning";
+  return "default";
 }
 
 function isInactiveStatus(status?: string) {
@@ -361,9 +401,17 @@ function getConfirmLabel(mode: DrawerMode) {
   return "确认停用";
 }
 
-export function SettingsPage({ view }: SettingsPageProps) {
+export function SettingsPage({ view, permissions }: SettingsPageProps) {
   const definition = pageDefinitions[view];
   const Icon = definition.icon;
+  const canEditCurrentView =
+    (view === "organizations" && permissions.has(SMS_PERMISSIONS.orgEdit)) ||
+    (view === "users" && permissions.has(SMS_PERMISSIONS.userEdit)) ||
+    (view === "roles" && permissions.has(SMS_PERMISSIONS.roleEdit)) ||
+    (view === "dictionaries" && permissions.has(SMS_PERMISSIONS.dictEdit)) ||
+    (view === "number-rules" && permissions.has(SMS_PERMISSIONS.numberRuleEdit)) ||
+    (view === "message-templates" && permissions.has(SMS_PERMISSIONS.messageTemplateEdit));
+  const isSystemTableView = view === "operation-logs" || view === "message-templates";
 
   const [organizations, setOrganizations] = useState<OrganizationNode[]>([]);
   const [selectedOrgCode, setSelectedOrgCode] = useState("");
@@ -389,6 +437,7 @@ export function SettingsPage({ view }: SettingsPageProps) {
 
   const [messageTemplates, setMessageTemplates] = useState<MessageTemplateSummary[]>([]);
   const [selectedTemplateCode, setSelectedTemplateCode] = useState("");
+  const [templateDetailOpen, setTemplateDetailOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -407,7 +456,7 @@ export function SettingsPage({ view }: SettingsPageProps) {
     mobile: "",
     email: "",
     postName: "",
-    password: "Sms@123456",
+    password: "",
     roleCodes: [] as string[],
   });
   const [userTarget, setUserTarget] = useState<UserOption | null>(null);
@@ -526,9 +575,17 @@ export function SettingsPage({ view }: SettingsPageProps) {
         .includes(keyword);
     });
   }, [auditEvents, auditKeyword]);
+  const auditEventRows = useMemo<AuditEventRow[]>(
+    () => filteredAuditEvents.map((item, index) => ({ ...item, id: `${item.createdAt}-${item.eventType}-${index}` })),
+    [filteredAuditEvents],
+  );
   const selectedTemplate = useMemo(
     () => messageTemplates.find((item) => item.templateCode === selectedTemplateCode) ?? messageTemplates[0] ?? null,
     [messageTemplates, selectedTemplateCode],
+  );
+  const messageTemplateRows = useMemo<MessageTemplateRow[]>(
+    () => messageTemplates.map((item) => ({ ...item, id: item.templateCode })),
+    [messageTemplates],
   );
 
   async function loadOrganizations() {
@@ -711,7 +768,7 @@ export function SettingsPage({ view }: SettingsPageProps) {
       mobile: current?.mobile ?? "",
       email: current?.email ?? "",
       postName: current?.postName ?? "",
-      password: mode === "create" ? "Sms@123456" : "",
+      password: "",
       roleCodes: current?.roles ?? [],
     });
     setDrawerState({
@@ -945,6 +1002,9 @@ export function SettingsPage({ view }: SettingsPageProps) {
           if (!payload.username || !payload.displayName || !payload.orgCode) {
             throw new Error("请完整填写用户名、姓名和组织归属。");
           }
+          if (drawerState.mode === "create" && !payload.password) {
+            throw new Error("创建本地用户必须设置初始密码。");
+          }
           if (payload.roleCodes.length === 0) {
             throw new Error("请至少为用户授权一个角色。");
           }
@@ -1167,16 +1227,18 @@ export function SettingsPage({ view }: SettingsPageProps) {
                 <CardTitle>组织树</CardTitle>
                 <CardDescription>左侧用于维护分公司部门、公司处室和下级组织。可直接新增顶级部门，也可在选中部门下新增下级处室。</CardDescription>
               </div>
-              <div className="flex flex-wrap gap-3">
-                <Button data-testid="organization-create-root" onClick={openRootOrganizationForm}>
-                  <Plus className="size-4" />
-                  新增顶级部门
-                </Button>
-                <Button data-testid="organization-create-child" variant="outline" onClick={openChildOrganizationForm} disabled={!selectedOrg}>
-                  <Plus className="size-4" />
-                  新增下级处室
-                </Button>
-              </div>
+              {canEditCurrentView ? (
+                <div className="flex flex-wrap gap-3">
+                  <Button data-testid="organization-create-root" onClick={openRootOrganizationForm}>
+                    <Plus className="size-4" />
+                    新增顶级部门
+                  </Button>
+                  <Button data-testid="organization-create-child" variant="outline" onClick={openChildOrganizationForm} disabled={!selectedOrg}>
+                    <Plus className="size-4" />
+                    新增下级处室
+                  </Button>
+                </div>
+              ) : null}
             </CardHeader>
             <CardContent className="space-y-4">
               <SectionCard title="结构说明" description="建议按“分公司部门 / 公司一级部门 -> 处室 -> 班组”的层级维护。部门领导不是单独的组织节点，而是通过用户角色授权体现。">
@@ -1250,25 +1312,27 @@ export function SettingsPage({ view }: SettingsPageProps) {
                     <DetailItem label="当前建议" value="部门层级只维护组织结构；部门领导、接收人、负责人等由用户角色授权体现。" />
                   </div>
 
-                  <SectionCard title="部门操作" description="建议先建组织，再去用户管理里为部门授权负责人、接收人和普通员工。">
-                    <div className="flex flex-wrap gap-3">
-                      <Button variant="outline" onClick={openEditOrganizationForm}>
-                        <Pencil className="size-4" />
-                        编辑部门
-                      </Button>
-                      {isInactiveStatus(selectedOrg.status) ? (
-                        <Button variant="outline" onClick={() => openOrganizationStatus("enable")}>
-                          <CheckCircle2 className="size-4" />
-                          启用部门
+                  {canEditCurrentView ? (
+                    <SectionCard title="部门操作" description="建议先建组织，再去用户管理里为部门授权负责人、接收人和普通员工。">
+                      <div className="flex flex-wrap gap-3">
+                        <Button variant="outline" onClick={openEditOrganizationForm}>
+                          <Pencil className="size-4" />
+                          编辑部门
                         </Button>
-                      ) : (
-                        <Button variant="outline" onClick={() => openOrganizationStatus("disable")}>
-                          <Ban className="size-4" />
-                          停用部门
-                        </Button>
-                      )}
-                    </div>
-                  </SectionCard>
+                        {isInactiveStatus(selectedOrg.status) ? (
+                          <Button variant="outline" onClick={() => openOrganizationStatus("enable")}>
+                            <CheckCircle2 className="size-4" />
+                            启用部门
+                          </Button>
+                        ) : (
+                          <Button variant="outline" onClick={() => openOrganizationStatus("disable")}>
+                            <Ban className="size-4" />
+                            停用部门
+                          </Button>
+                        )}
+                      </div>
+                    </SectionCard>
+                  ) : null}
                 </>
               ) : (
                 <EmptyState title="请选择一个部门" description="左侧选中部门后，这里会显示部门详情和可执行操作。" />
@@ -1289,7 +1353,7 @@ export function SettingsPage({ view }: SettingsPageProps) {
         <div className="grid gap-4 md:grid-cols-3">
           <SummaryCard label="账号总数" value={String(users.length)} note="一期登录账号、组织归属和角色授权统一在这里维护。" />
           <SummaryCard label="启用账号" value={String(enabledUsers)} note="当前可正常登录和处理业务的账号数。" />
-          <SummaryCard label="部门负责人" value={String(managerUsers)} note="已授权“部门负责人”角色的账号数，可用于计划审批和完工审批。" />
+          <SummaryCard label="系统负责人" value={String(managerUsers)} note="参与系统责任审批和整改关闭审批。" />
         </div>
 
         <div className="grid gap-4 xl:grid-cols-2">
@@ -1317,11 +1381,11 @@ export function SettingsPage({ view }: SettingsPageProps) {
           <SectionCard title="授权建议" description="一期建议先围绕安全信息报告流程配置账号。">
             <div className="space-y-3">
               <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
-                <p className="text-sm font-medium text-slate-900">报告人</p>
+                <p className="text-sm font-medium text-slate-900">报告提交人</p>
                 <p className="mt-2 text-sm leading-6 text-slate-500">用于发起自愿报告、强制报告或查看个人报告、个人待办。</p>
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
-                <p className="text-sm font-medium text-slate-900">部门接收人 / 部门负责人 / 整改责任人</p>
+                <p className="text-sm font-medium text-slate-900">系统接口人 / 处室负责人 / 普通责任人</p>
                 <p className="mt-2 text-sm leading-6 text-slate-500">同一部门里可以按业务需要分配不同角色，也可以同一个账号同时兼任多个角色。</p>
               </div>
             </div>
@@ -1349,10 +1413,12 @@ export function SettingsPage({ view }: SettingsPageProps) {
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                 <Input value={userKeyword} onChange={(event) => setUserKeyword(event.target.value)} placeholder="搜索姓名、用户名、工号、手机号或角色" className="pl-9" aria-label="搜索用户" />
               </div>
-              <Button data-testid="user-create" onClick={() => openUserForm("create")}>
-                <Plus className="size-4" />
-                新增用户
-              </Button>
+              {canEditCurrentView ? (
+                <Button data-testid="user-create" onClick={() => openUserForm("create")}>
+                  <Plus className="size-4" />
+                  新增用户
+                </Button>
+              ) : null}
             </div>
           </CardHeader>
           <CardContent className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(360px,1fr)]">
@@ -1416,25 +1482,27 @@ export function SettingsPage({ view }: SettingsPageProps) {
                       <DetailItem label="角色授权" value={formatRoleList(selectedUser.roles)} />
                     </div>
 
-                    <SectionCard title="用户操作" description="账号停用后不能登录；角色授权会直接影响首页菜单、按钮权限和流程流转。">
-                      <div className="flex flex-wrap gap-3">
-                        <Button variant="outline" onClick={() => openUserForm("edit", selectedUser)}>
-                          <Pencil className="size-4" />
-                          编辑用户
-                        </Button>
-                        {isInactiveStatus(selectedUser.status) ? (
-                          <Button variant="outline" onClick={() => openUserStatus("enable", selectedUser)}>
-                            <CheckCircle2 className="size-4" />
-                            启用用户
+                    {canEditCurrentView ? (
+                      <SectionCard title="用户操作" description="账号停用后不能登录；角色授权会直接影响首页菜单、按钮权限和流程流转。">
+                        <div className="flex flex-wrap gap-3">
+                          <Button variant="outline" onClick={() => openUserForm("edit", selectedUser)}>
+                            <Pencil className="size-4" />
+                            编辑用户
                           </Button>
-                        ) : (
-                          <Button variant="outline" onClick={() => openUserStatus("disable", selectedUser)}>
-                            <Ban className="size-4" />
-                            停用用户
-                          </Button>
-                        )}
-                      </div>
-                    </SectionCard>
+                          {isInactiveStatus(selectedUser.status) ? (
+                            <Button variant="outline" onClick={() => openUserStatus("enable", selectedUser)}>
+                              <CheckCircle2 className="size-4" />
+                              启用用户
+                            </Button>
+                          ) : (
+                            <Button variant="outline" onClick={() => openUserStatus("disable", selectedUser)}>
+                              <Ban className="size-4" />
+                              停用用户
+                            </Button>
+                          )}
+                        </div>
+                      </SectionCard>
+                    ) : null}
                   </>
                 ) : (
                   <EmptyState title="请选择一个用户" description="左侧选中用户后，这里会展示账号详情、组织归属和角色授权。" />
@@ -1466,10 +1534,12 @@ export function SettingsPage({ view }: SettingsPageProps) {
                 <CardTitle>角色列表</CardTitle>
                 <CardDescription>建议优先维护标准角色名称和作用范围，不要把流程角色拆得过细导致理解成本过高。</CardDescription>
               </div>
-              <Button data-testid="role-create" onClick={() => openRoleForm("create")}>
-                <Plus className="size-4" />
-                新增角色
-              </Button>
+              {canEditCurrentView ? (
+                <Button data-testid="role-create" onClick={() => openRoleForm("create")}>
+                  <Plus className="size-4" />
+                  新增角色
+                </Button>
+              ) : null}
             </CardHeader>
             <CardContent className="space-y-4">
               {roles.length === 0 ? (
@@ -1527,25 +1597,27 @@ export function SettingsPage({ view }: SettingsPageProps) {
                     <DetailItem label="权限点数量" value={`${selectedRole.permissionCount} 个`} />
                   </div>
 
-                  <SectionCard title="角色操作" description="角色一旦停用，建议同步检查已经绑定该角色的用户是否需要替换为其他角色。">
-                    <div className="flex flex-wrap gap-3">
-                      <Button variant="outline" onClick={() => openRoleForm("edit", selectedRole)}>
-                        <Pencil className="size-4" />
-                        编辑角色
-                      </Button>
-                      {isInactiveStatus(selectedRole.status) ? (
-                        <Button variant="outline" onClick={() => openRoleStatus("enable", selectedRole)}>
-                          <CheckCircle2 className="size-4" />
-                          启用角色
+                  {canEditCurrentView ? (
+                    <SectionCard title="角色操作" description="角色一旦停用，建议同步检查已经绑定该角色的用户是否需要替换为其他角色。">
+                      <div className="flex flex-wrap gap-3">
+                        <Button variant="outline" onClick={() => openRoleForm("edit", selectedRole)}>
+                          <Pencil className="size-4" />
+                          编辑角色
                         </Button>
-                      ) : (
-                        <Button variant="outline" onClick={() => openRoleStatus("disable", selectedRole)}>
-                          <Ban className="size-4" />
-                          停用角色
-                        </Button>
-                      )}
-                    </div>
-                  </SectionCard>
+                        {isInactiveStatus(selectedRole.status) ? (
+                          <Button variant="outline" onClick={() => openRoleStatus("enable", selectedRole)}>
+                            <CheckCircle2 className="size-4" />
+                            启用角色
+                          </Button>
+                        ) : (
+                          <Button variant="outline" onClick={() => openRoleStatus("disable", selectedRole)}>
+                            <Ban className="size-4" />
+                            停用角色
+                          </Button>
+                        )}
+                      </div>
+                    </SectionCard>
+                  ) : null}
                 </>
               ) : (
                 <EmptyState title="请选择一个角色" description="左侧选中角色后，这里会展示职责说明、作用范围和基本统计。" />
@@ -1576,10 +1648,12 @@ export function SettingsPage({ view }: SettingsPageProps) {
                 <CardTitle>字典类型</CardTitle>
                 <CardDescription>先维护字典类型，再维护每个类型下的字典项。</CardDescription>
               </div>
-              <Button data-testid="dict-type-create" onClick={() => openDictTypeForm("create")}>
-                <Plus className="size-4" />
-                新增类型
-              </Button>
+              {canEditCurrentView ? (
+                <Button data-testid="dict-type-create" onClick={() => openDictTypeForm("create")}>
+                  <Plus className="size-4" />
+                  新增类型
+                </Button>
+              ) : null}
             </CardHeader>
             <CardContent className="space-y-4">
               {dictionaryTypes.length === 0 ? (
@@ -1617,10 +1691,12 @@ export function SettingsPage({ view }: SettingsPageProps) {
                 <CardTitle>字典项</CardTitle>
                 <CardDescription>{selectedDictType ? `当前查看：${getDictionaryTypeName(selectedDictType.dictTypeName)}` : "请先选择一个字典类型"}</CardDescription>
               </div>
-              <Button data-testid="dict-item-create" onClick={() => openDictItemForm("create")} disabled={!selectedDictType}>
-                <Plus className="size-4" />
-                新增字典项
-              </Button>
+              {canEditCurrentView ? (
+                <Button data-testid="dict-item-create" onClick={() => openDictItemForm("create")} disabled={!selectedDictType}>
+                  <Plus className="size-4" />
+                  新增字典项
+                </Button>
+              ) : null}
             </CardHeader>
             <CardContent className="space-y-4">
               {!selectedDictType ? (
@@ -1668,23 +1744,25 @@ export function SettingsPage({ view }: SettingsPageProps) {
                       <DetailItem label="类型编码" value={selectedDictType.dictTypeCode} />
                       <DetailItem label="字典项数量" value={`${selectedDictType.itemCount} 个`} />
                     </div>
-                    <div className="flex flex-wrap gap-3">
-                      <Button variant="outline" onClick={() => openDictTypeForm("edit", selectedDictType)}>
-                        <Pencil className="size-4" />
-                        编辑类型
-                      </Button>
-                      {isInactiveStatus(selectedDictType.status) ? (
-                        <Button variant="outline" onClick={() => openDictTypeStatus("enable", selectedDictType)}>
-                          <CheckCircle2 className="size-4" />
-                          启用类型
+                    {canEditCurrentView ? (
+                      <div className="flex flex-wrap gap-3">
+                        <Button variant="outline" onClick={() => openDictTypeForm("edit", selectedDictType)}>
+                          <Pencil className="size-4" />
+                          编辑类型
                         </Button>
-                      ) : (
-                        <Button variant="outline" onClick={() => openDictTypeStatus("disable", selectedDictType)}>
-                          <Ban className="size-4" />
-                          停用类型
-                        </Button>
-                      )}
-                    </div>
+                        {isInactiveStatus(selectedDictType.status) ? (
+                          <Button variant="outline" onClick={() => openDictTypeStatus("enable", selectedDictType)}>
+                            <CheckCircle2 className="size-4" />
+                            启用类型
+                          </Button>
+                        ) : (
+                          <Button variant="outline" onClick={() => openDictTypeStatus("disable", selectedDictType)}>
+                            <Ban className="size-4" />
+                            停用类型
+                          </Button>
+                        )}
+                      </div>
+                    ) : null}
                   </SectionCard>
 
                   {selectedDictItem ? (
@@ -1694,23 +1772,25 @@ export function SettingsPage({ view }: SettingsPageProps) {
                         <DetailItem label="字典项编码" value={selectedDictItem.code} />
                         <DetailItem label="字典项值" value={selectedDictItem.value} />
                       </div>
-                      <div className="flex flex-wrap gap-3">
-                        <Button variant="outline" onClick={() => openDictItemForm("edit", selectedDictItem)}>
-                          <Pencil className="size-4" />
-                          编辑字典项
-                        </Button>
-                        {isInactiveStatus(selectedDictItem.status) ? (
-                          <Button variant="outline" onClick={() => openDictItemStatus("enable", selectedDictItem)}>
-                            <CheckCircle2 className="size-4" />
-                            启用字典项
+                      {canEditCurrentView ? (
+                        <div className="flex flex-wrap gap-3">
+                          <Button variant="outline" onClick={() => openDictItemForm("edit", selectedDictItem)}>
+                            <Pencil className="size-4" />
+                            编辑字典项
                           </Button>
-                        ) : (
-                          <Button variant="outline" onClick={() => openDictItemStatus("disable", selectedDictItem)}>
-                            <Ban className="size-4" />
-                            停用字典项
-                          </Button>
-                        )}
-                      </div>
+                          {isInactiveStatus(selectedDictItem.status) ? (
+                            <Button variant="outline" onClick={() => openDictItemStatus("enable", selectedDictItem)}>
+                              <CheckCircle2 className="size-4" />
+                              启用字典项
+                            </Button>
+                          ) : (
+                            <Button variant="outline" onClick={() => openDictItemStatus("disable", selectedDictItem)}>
+                              <Ban className="size-4" />
+                              停用字典项
+                            </Button>
+                          )}
+                        </div>
+                      ) : null}
                     </SectionCard>
                   ) : (
                     <EmptyState title="请选择一个字典项" description="左侧选中字典项后，这里会显示字典项详情和可执行操作。" />
@@ -1745,10 +1825,12 @@ export function SettingsPage({ view }: SettingsPageProps) {
                 <CardTitle>编号规则</CardTitle>
                 <CardDescription>编号规则建议保持简单稳定，一期核心是报告号和整改任务号。</CardDescription>
               </div>
-              <Button data-testid="number-rule-create" onClick={() => openNumberRuleForm("create")}>
-                <Plus className="size-4" />
-                新增规则
-              </Button>
+              {canEditCurrentView ? (
+                <Button data-testid="number-rule-create" onClick={() => openNumberRuleForm("create")}>
+                  <Plus className="size-4" />
+                  新增规则
+                </Button>
+              ) : null}
             </CardHeader>
             <CardContent className="space-y-4">
               {numberRules.length === 0 ? (
@@ -1810,23 +1892,25 @@ export function SettingsPage({ view }: SettingsPageProps) {
                   </div>
 
                   <SectionCard title="规则操作" description="修改编号规则前建议先确认不会影响历史单号和当前业务识别。">
-                    <div className="flex flex-wrap gap-3">
-                      <Button variant="outline" onClick={() => openNumberRuleForm("edit", selectedNumberRule)}>
-                        <Pencil className="size-4" />
-                        编辑规则
-                      </Button>
-                      {isInactiveStatus(selectedNumberRule.status) ? (
-                        <Button variant="outline" onClick={() => openNumberRuleStatus("enable", selectedNumberRule)}>
-                          <CheckCircle2 className="size-4" />
-                          启用规则
+                    {canEditCurrentView ? (
+                      <div className="flex flex-wrap gap-3">
+                        <Button variant="outline" onClick={() => openNumberRuleForm("edit", selectedNumberRule)}>
+                          <Pencil className="size-4" />
+                          编辑规则
                         </Button>
-                      ) : (
-                        <Button variant="outline" onClick={() => openNumberRuleStatus("disable", selectedNumberRule)}>
-                          <Ban className="size-4" />
-                          停用规则
-                        </Button>
-                      )}
-                    </div>
+                        {isInactiveStatus(selectedNumberRule.status) ? (
+                          <Button variant="outline" onClick={() => openNumberRuleStatus("enable", selectedNumberRule)}>
+                            <CheckCircle2 className="size-4" />
+                            启用规则
+                          </Button>
+                        ) : (
+                          <Button variant="outline" onClick={() => openNumberRuleStatus("disable", selectedNumberRule)}>
+                            <Ban className="size-4" />
+                            停用规则
+                          </Button>
+                        )}
+                      </div>
+                    ) : null}
                   </SectionCard>
                 </>
               ) : (
@@ -1846,56 +1930,91 @@ export function SettingsPage({ view }: SettingsPageProps) {
       const now = new Date();
       return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
     }).length;
+    const filterFields: SmsFilterField[] = [
+      {
+        type: "search",
+        key: "auditKeyword",
+        label: "关键字",
+        value: auditKeyword,
+        placeholder: "事件类型、业务单号、操作人或详情",
+        onChange: setAuditKeyword,
+      },
+    ];
+    const auditColumns: SmsTableColumn<AuditEventRow>[] = [
+      {
+        key: "event",
+        title: "事件",
+        width: 220,
+        render: (item) => (
+          <div>
+            <p className="font-medium text-slate-950">{getAuditEventLabel(item.eventType)}</p>
+            <p className="mt-1 text-xs text-slate-500">{item.eventType}</p>
+          </div>
+        ),
+      },
+      {
+        key: "business",
+        title: "业务对象",
+        width: 220,
+        render: (item) => (
+          <div className="text-sm text-slate-600">
+            <div>{getBusinessTypeLabel(item.businessType)}</div>
+            <div className="mt-1 text-xs text-slate-500">{displayValue(item.businessNo)}</div>
+          </div>
+        ),
+      },
+      {
+        key: "operator",
+        title: "操作人",
+        width: 150,
+        render: (item) => displayValue(item.operatorName),
+      },
+      {
+        key: "result",
+        title: "结果",
+        width: 110,
+        render: (item) => <SmsStatusTag label={getStatusLabel(item.eventResult)} tone={getStatusTone(item.eventResult)} />,
+      },
+      {
+        key: "requestUri",
+        title: "接口路径",
+        width: 240,
+        render: (item) => <span className="text-xs text-slate-500">{displayValue(item.requestUri)}</span>,
+      },
+      {
+        key: "details",
+        title: "详情",
+        render: (item) => <span className="line-clamp-2 text-sm text-slate-600">{item.details || "-"}</span>,
+      },
+      {
+        key: "createdAt",
+        title: "记录时间",
+        width: 170,
+        render: (item) => formatDateTime(item.createdAt),
+      },
+    ];
 
     return (
-      <div className="space-y-6">
-        <div className="grid gap-4 md:grid-cols-3">
-          <SummaryCard label="事件总数" value={String(auditEvents.length)} note="记录关键业务流转、配置变更和系统登录。" />
-          <SummaryCard label="成功事件" value={String(successCount)} note="当前审计日志中执行成功的事件数。" />
-          <SummaryCard label="今日事件" value={String(todayCount)} note="今天写入的事件数，可用于当前环境巡检。" />
-        </div>
+      <div className="space-y-4">
+        <section className="grid border-y border-slate-200 bg-white md:grid-cols-3">
+          {[
+            { label: "事件总数", value: auditEvents.length },
+            { label: "成功事件", value: successCount },
+            { label: "今日事件", value: todayCount },
+          ].map((item) => (
+            <div key={item.label} className="border-b border-slate-200 px-4 py-3 last:border-b-0 md:border-b-0 md:border-r md:last:border-r-0">
+              <p className="text-xs font-medium text-slate-500">{item.label}</p>
+              <p className="mt-1 text-2xl font-semibold text-slate-950">{item.value}</p>
+            </div>
+          ))}
+        </section>
 
-        <Card className="rounded-[2rem] border-slate-200/80">
-          <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div>
-              <CardTitle>操作日志</CardTitle>
-              <CardDescription>支持按关键字过滤，便于核对报告流转、整改闭环和配置变更是否真实落库。</CardDescription>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <div className="relative min-w-[280px]">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-                <Input value={auditKeyword} onChange={(event) => setAuditKeyword(event.target.value)} placeholder="搜索事件类型、业务单号、操作人或详情" className="pl-9" aria-label="搜索操作日志" />
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {filteredAuditEvents.length === 0 ? (
-              <EmptyState title="没有匹配的日志事件" description="当前筛选条件下没有找到日志，可以清空关键字再试一次。" />
-            ) : (
-              filteredAuditEvents.map((item, index) => (
-                <div key={`${item.createdAt}-${item.eventType}-${index}`} className="rounded-3xl border border-slate-200 bg-white px-5 py-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-base font-semibold text-slate-900">{getAuditEventLabel(item.eventType)}</p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {getBusinessTypeLabel(item.businessType)} · {displayValue(item.businessNo)}
-                      </p>
-                    </div>
-                    <Badge variant={getStatusVariant(item.eventResult)}>{getStatusLabel(item.eventResult)}</Badge>
-                  </div>
-                  <div className="mt-4 grid gap-3 md:grid-cols-3">
-                    <DetailItem label="操作人" value={displayValue(item.operatorName)} />
-                    <DetailItem label="记录时间" value={formatDateTime(item.createdAt)} />
-                    <DetailItem label="接口路径" value={displayValue(item.requestUri)} />
-                  </div>
-                  {item.details ? (
-                    <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-600">{item.details}</div>
-                  ) : null}
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+        <WorkSection className="p-0">
+          <WorkSectionIntro title="操作日志" description="支持按关键字过滤，便于核对报告流转、整改闭环和配置变更是否真实落库。" className="px-4 py-4" />
+          <SmsTableToolbar meta={`共 ${filteredAuditEvents.length} 条日志`} />
+          <SmsFilterBar fields={filterFields} />
+          <SmsDataTable rowKey="id" columns={auditColumns} data={auditEventRows} loading={loading} emptyText="当前没有匹配的日志事件。" />
+        </WorkSection>
       </div>
     );
   }
@@ -1903,115 +2022,154 @@ export function SettingsPage({ view }: SettingsPageProps) {
   function renderMessageTemplatesView() {
     const enabledTemplates = messageTemplates.filter((item) => !isInactiveStatus(item.status)).length;
     const variableHintCount = messageTemplates.reduce((total, item) => total + item.variableHints.length, 0);
+    const templateColumns: SmsTableColumn<MessageTemplateRow>[] = [
+      {
+        key: "template",
+        title: "模板",
+        width: 320,
+        render: (item) => (
+          <button
+            type="button"
+            data-testid={`message-template-row-${item.templateCode}`}
+            className="text-left"
+            onClick={(event) => {
+              event.stopPropagation();
+              setSelectedTemplateCode(item.templateCode);
+              setTemplateDetailOpen(true);
+            }}
+          >
+            <span className="block font-medium text-slate-950">{item.templateName}</span>
+            <span className="mt-1 block text-xs text-slate-500">{item.templateCode}</span>
+          </button>
+        ),
+      },
+      {
+        key: "channel",
+        title: "消息通道",
+        width: 130,
+        render: (item) => getChannelLabel(item.channelCode),
+      },
+      {
+        key: "status",
+        title: "状态",
+        width: 110,
+        render: (item) => <SmsStatusTag label={getStatusLabel(item.status)} tone={getStatusTone(item.status)} />,
+      },
+      {
+        key: "titleTemplate",
+        title: "标题模板",
+        render: (item) => <span className="line-clamp-2 text-sm text-slate-600">{item.titleTemplate}</span>,
+      },
+      {
+        key: "variables",
+        title: "变量",
+        width: 110,
+        render: (item) => `${item.variableHints.length} 个`,
+      },
+    ];
 
     return (
-      <div className="space-y-6">
-        <div className="grid gap-4 md:grid-cols-3">
-          <SummaryCard label="模板总数" value={String(messageTemplates.length)} note="一期以站内通知模板为主，后续可扩展短信和邮件通道。" />
-          <SummaryCard label="启用模板" value={String(enabledTemplates)} note="当前仍参与消息发送的模板数量。" />
-          <SummaryCard label="变量占位总数" value={String(variableHintCount)} note="模板里已配置的变量占位数量，用于后续通道扩展。" />
-        </div>
+      <div className="space-y-4">
+        <section className="grid border-y border-slate-200 bg-white md:grid-cols-3">
+          {[
+            { label: "模板总数", value: messageTemplates.length },
+            { label: "启用模板", value: enabledTemplates },
+            { label: "变量占位总数", value: variableHintCount },
+          ].map((item) => (
+            <div key={item.label} className="border-b border-slate-200 px-4 py-3 last:border-b-0 md:border-b-0 md:border-r md:last:border-r-0">
+              <p className="text-xs font-medium text-slate-500">{item.label}</p>
+              <p className="mt-1 text-2xl font-semibold text-slate-950">{item.value}</p>
+            </div>
+          ))}
+        </section>
 
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(380px,1fr)]">
-          <Card className="rounded-[2rem] border-slate-200/80">
-            <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <CardTitle>模板列表</CardTitle>
-                <CardDescription>模板名称和正文建议保持中文，变量占位保持稳定，便于后续通道复用。</CardDescription>
-              </div>
-              <Button data-testid="message-template-create" onClick={() => openMessageTemplateForm("create")}>
-                <Plus className="size-4" />
-                新增模板
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {messageTemplates.length === 0 ? (
-                <EmptyState title="没有消息模板" description="当前没有加载到消息模板，可以先新增站内通知模板。" />
-              ) : (
-                messageTemplates.map((item) => (
-                  <button
-                    key={item.templateCode}
-                    type="button"
-                    onClick={() => setSelectedTemplateCode(item.templateCode)}
-                    className={`w-full rounded-3xl border px-5 py-4 text-left transition ${
-                      selectedTemplate?.templateCode === item.templateCode ? "border-slate-900 bg-slate-900 text-white shadow-lg shadow-slate-900/10" : "border-slate-200 bg-white hover:border-slate-300"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className={`text-base font-semibold ${selectedTemplate?.templateCode === item.templateCode ? "text-white" : "text-slate-900"}`}>{item.templateName}</p>
-                        <p className={`mt-1 text-sm ${selectedTemplate?.templateCode === item.templateCode ? "text-slate-200" : "text-slate-500"}`}>
-                          {getChannelLabel(item.channelCode)} · 模板编码 {item.templateCode}
-                        </p>
-                      </div>
-                      <Badge variant={selectedTemplate?.templateCode === item.templateCode ? "outline" : getStatusVariant(item.status)} className={selectedTemplate?.templateCode === item.templateCode ? "border-white/50 text-white" : ""}>
-                        {getStatusLabel(item.status)}
-                      </Badge>
-                    </div>
-                  </button>
-                ))
-              )}
-            </CardContent>
-          </Card>
+        <WorkSection className="p-0">
+          <WorkSectionIntro title="模板列表" description="模板名称和正文保持中文，变量占位保持稳定，便于后续通道复用。" className="px-4 py-4" />
+          <SmsTableToolbar
+            meta={`共 ${messageTemplates.length} 个模板`}
+            primaryActions={
+              canEditCurrentView
+                ? [
+                    {
+                      key: "create-template",
+                      label: "新增模板",
+                      testId: "message-template-create",
+                      variant: "primary",
+                      onClick: () => openMessageTemplateForm("create"),
+                    },
+                  ]
+                : []
+            }
+          />
+          <SmsDataTable
+            rowKey="templateCode"
+            columns={templateColumns}
+            data={messageTemplateRows}
+            loading={loading}
+            emptyText="当前没有消息模板。"
+            selectedKey={selectedTemplateCode}
+            onRowSelect={(item) => {
+              setSelectedTemplateCode(item.templateCode);
+              setTemplateDetailOpen(true);
+            }}
+          />
+        </WorkSection>
 
-          <Card className="rounded-[2rem] border-slate-200/80">
-            <CardHeader>
-              <CardTitle>模板详情</CardTitle>
-              <CardDescription>当前一期只需要把标题和正文维护清楚，变量占位可后续继续细化。</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {selectedTemplate ? (
-                <>
-                  <div className="rounded-[1.75rem] border border-slate-200 bg-slate-50/70 p-5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-xs uppercase tracking-[0.16em] text-slate-400">模板名称</p>
-                        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">{selectedTemplate.templateName}</p>
-                        <p className="mt-2 text-sm text-slate-500">模板编码：{selectedTemplate.templateCode}</p>
-                      </div>
-                      <Badge variant={getStatusVariant(selectedTemplate.status)}>{getStatusLabel(selectedTemplate.status)}</Badge>
-                    </div>
-                  </div>
+        <SmsActionDrawer
+          open={templateDetailOpen}
+          title={selectedTemplate?.templateName ?? "模板详情"}
+          description={selectedTemplate ? `模板编码：${selectedTemplate.templateCode}` : "请选择一个模板查看详情"}
+          width={760}
+          onClose={() => setTemplateDetailOpen(false)}
+          actions={
+            selectedTemplate && canEditCurrentView
+              ? [
+                  {
+                    key: "edit",
+                    label: "编辑模板",
+                    variant: "primary",
+                    onClick: () => {
+                      setTemplateDetailOpen(false);
+                      openMessageTemplateForm("edit", selectedTemplate);
+                    },
+                  },
+                  {
+                    key: "status",
+                    label: isInactiveStatus(selectedTemplate.status) ? "启用模板" : "停用模板",
+                    variant: "secondary",
+                    onClick: () => {
+                      setTemplateDetailOpen(false);
+                      openMessageTemplateStatus(isInactiveStatus(selectedTemplate.status) ? "enable" : "disable", selectedTemplate);
+                    },
+                  },
+                ]
+              : []
+          }
+        >
+          {selectedTemplate ? (
+            <>
+              <SmsDetailSection title="基础信息" description="模板通道、状态和变量占位。">
+                <SmsFieldGrid>
+                  <DetailItem label="模板名称" value={selectedTemplate.templateName} />
+                  <DetailItem label="模板编码" value={selectedTemplate.templateCode} />
+                  <DetailItem label="消息通道" value={getChannelLabel(selectedTemplate.channelCode)} />
+                  <DetailItem label="当前状态" value={getStatusLabel(selectedTemplate.status)} />
+                  <DetailItem label="变量占位数量" value={`${selectedTemplate.variableHints.length} 个`} />
+                </SmsFieldGrid>
+              </SmsDetailSection>
 
-                  <div className="grid gap-3">
-                    <DetailItem label="消息通道" value={getChannelLabel(selectedTemplate.channelCode)} />
-                    <DetailItem label="变量占位数量" value={`${selectedTemplate.variableHints.length} 个`} />
-                  </div>
+              <SmsDetailSection title="标题模板" description="标题建议尽量简短，便于在首页、站内信和通知列表里快速识别。">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm leading-6 text-slate-700">{selectedTemplate.titleTemplate}</div>
+              </SmsDetailSection>
 
-                  <SectionCard title="标题模板" description="标题建议尽量简短，便于在首页、站内信和通知列表里快速识别。">
-                    <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm leading-6 text-slate-700">{selectedTemplate.titleTemplate}</div>
-                  </SectionCard>
-
-                  <SectionCard title="正文模板" description="正文建议包含业务单号、当前阶段和处理提醒。">
-                    <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm leading-6 text-slate-700">{selectedTemplate.contentTemplate}</div>
-                  </SectionCard>
-
-                  <SectionCard title="模板操作" description="如果后续要接短信或邮件，可以在这里新增不同通道的模板。">
-                    <div className="flex flex-wrap gap-3">
-                      <Button variant="outline" onClick={() => openMessageTemplateForm("edit", selectedTemplate)}>
-                        <Pencil className="size-4" />
-                        编辑模板
-                      </Button>
-                      {isInactiveStatus(selectedTemplate.status) ? (
-                        <Button variant="outline" onClick={() => openMessageTemplateStatus("enable", selectedTemplate)}>
-                          <CheckCircle2 className="size-4" />
-                          启用模板
-                        </Button>
-                      ) : (
-                        <Button variant="outline" onClick={() => openMessageTemplateStatus("disable", selectedTemplate)}>
-                          <Ban className="size-4" />
-                          停用模板
-                        </Button>
-                      )}
-                    </div>
-                  </SectionCard>
-                </>
-              ) : (
-                <EmptyState title="请选择一个模板" description="左侧选中模板后，这里会展示模板详情和可执行操作。" />
-              )}
-            </CardContent>
-          </Card>
-        </div>
+              <SmsDetailSection title="正文模板" description="正文建议包含业务单号、当前阶段和处理提醒。">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm leading-6 text-slate-700">{selectedTemplate.contentTemplate}</div>
+              </SmsDetailSection>
+            </>
+          ) : (
+            <WorkNotice>请选择一个模板查看详情。</WorkNotice>
+          )}
+        </SmsActionDrawer>
       </div>
     );
   }
@@ -2275,31 +2433,54 @@ export function SettingsPage({ view }: SettingsPageProps) {
       case "message-template-form":
         return (
           <div className="space-y-5">
-            <FormField label="模板编码" required>
-              <Input value={messageTemplateForm.templateCode} onChange={(event) => setMessageTemplateForm((current) => ({ ...current, templateCode: event.target.value }))} aria-label="模板编码" disabled={drawerState.mode === "edit"} />
-            </FormField>
-            <FormField label="模板名称" required>
-              <Input value={messageTemplateForm.templateName} onChange={(event) => setMessageTemplateForm((current) => ({ ...current, templateName: event.target.value }))} aria-label="模板名称" />
-            </FormField>
-            <FormField label="消息通道" required>
-              <select className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" value={messageTemplateForm.channelCode} onChange={(event) => setMessageTemplateForm((current) => ({ ...current, channelCode: event.target.value }))} aria-label="消息通道">
-                <option value="INTERNAL">站内通知</option>
-                <option value="SMS">短信</option>
-                <option value="EMAIL">邮件</option>
-              </select>
-            </FormField>
-            <FormField label="标题模板" required>
-              <Textarea className="min-h-24" value={messageTemplateForm.titleTemplate} onChange={(event) => setMessageTemplateForm((current) => ({ ...current, titleTemplate: event.target.value }))} aria-label="标题模板" />
-            </FormField>
-            <FormField label="正文模板" required>
-              <Textarea value={messageTemplateForm.contentTemplate} onChange={(event) => setMessageTemplateForm((current) => ({ ...current, contentTemplate: event.target.value }))} aria-label="正文模板" />
-            </FormField>
-            <FormField label="当前状态" required>
-              <select className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" value={messageTemplateForm.status} onChange={(event) => setMessageTemplateForm((current) => ({ ...current, status: event.target.value }))} aria-label="当前状态">
-                <option value="A">启用</option>
-                <option value="I">停用</option>
-              </select>
-            </FormField>
+            <SmsTextInput
+              label="模板编码"
+              required
+              value={messageTemplateForm.templateCode}
+              onChange={(templateCode) => setMessageTemplateForm((current) => ({ ...current, templateCode }))}
+              disabled={drawerState.mode === "edit"}
+            />
+            <SmsTextInput
+              label="模板名称"
+              required
+              value={messageTemplateForm.templateName}
+              onChange={(templateName) => setMessageTemplateForm((current) => ({ ...current, templateName }))}
+            />
+            <SmsSelect
+              label="消息通道"
+              required
+              value={messageTemplateForm.channelCode}
+              onChange={(channelCode) => setMessageTemplateForm((current) => ({ ...current, channelCode }))}
+              options={[
+                { label: "站内通知", value: "INTERNAL" },
+                { label: "短信", value: "SMS" },
+                { label: "邮件", value: "EMAIL" },
+              ]}
+            />
+            <SmsTextArea
+              label="标题模板"
+              required
+              value={messageTemplateForm.titleTemplate}
+              minRows={3}
+              maxRows={5}
+              onChange={(titleTemplate) => setMessageTemplateForm((current) => ({ ...current, titleTemplate }))}
+            />
+            <SmsTextArea
+              label="正文模板"
+              required
+              value={messageTemplateForm.contentTemplate}
+              onChange={(contentTemplate) => setMessageTemplateForm((current) => ({ ...current, contentTemplate }))}
+            />
+            <SmsSelect
+              label="当前状态"
+              required
+              value={messageTemplateForm.status}
+              onChange={(status) => setMessageTemplateForm((current) => ({ ...current, status }))}
+              options={[
+                { label: "启用", value: "A" },
+                { label: "停用", value: "I" },
+              ]}
+            />
           </div>
         );
       case "message-template-status":
@@ -2316,27 +2497,42 @@ export function SettingsPage({ view }: SettingsPageProps) {
 
   return (
     <div className="space-y-6 pb-20 lg:pb-6">
-      <Card className="overflow-hidden rounded-[2.5rem] border-slate-200/80 bg-white/95 shadow-[0_24px_80px_rgba(15,23,42,0.06)]">
-        <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex items-start gap-4">
-            <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-slate-950 text-white">
-              <Icon className="size-6" />
-            </div>
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline">{definition.accent}</Badge>
-                <Badge variant="success">{definition.statusLabel}</Badge>
+      {isSystemTableView ? (
+        <WorkSection>
+          <WorkSectionIntro
+            title={definition.title}
+            description={definition.description}
+            action={
+              <Button variant="outline" onClick={() => void loadCurrentView()}>
+                <RefreshCw className="size-4" />
+                刷新数据
+              </Button>
+            }
+          />
+        </WorkSection>
+      ) : (
+        <Card className="overflow-hidden rounded-[2.5rem] border-slate-200/80 bg-white/95 shadow-[0_24px_80px_rgba(15,23,42,0.06)]">
+          <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="flex items-start gap-4">
+              <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-slate-950 text-white">
+                <Icon className="size-6" />
               </div>
-              <CardTitle className="text-2xl tracking-tight">{definition.title}</CardTitle>
-              <CardDescription className="max-w-3xl text-sm leading-7 text-slate-500">{definition.description}</CardDescription>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline">{definition.accent}</Badge>
+                  <Badge variant="success">{definition.statusLabel}</Badge>
+                </div>
+                <CardTitle className="text-2xl tracking-tight">{definition.title}</CardTitle>
+                <CardDescription className="max-w-3xl text-sm leading-7 text-slate-500">{definition.description}</CardDescription>
+              </div>
             </div>
-          </div>
-          <Button variant="outline" onClick={() => void loadCurrentView()}>
-            <RefreshCw className="size-4" />
-            刷新数据
-          </Button>
-        </CardHeader>
-      </Card>
+            <Button variant="outline" onClick={() => void loadCurrentView()}>
+              <RefreshCw className="size-4" />
+              刷新数据
+            </Button>
+          </CardHeader>
+        </Card>
+      )}
 
       {error ? <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div> : null}
 
@@ -2363,9 +2559,11 @@ export function SettingsPage({ view }: SettingsPageProps) {
                 <Button variant="outline" onClick={closeDrawer}>
                   取消
                 </Button>
-                <Button onClick={() => void handleDrawerConfirm()} disabled={submitting}>
-                  {submitting ? "处理中..." : getConfirmLabel(drawerState.mode)}
-                </Button>
+                {canEditCurrentView ? (
+                  <Button onClick={() => void handleDrawerConfirm()} disabled={submitting}>
+                    {submitting ? "处理中..." : getConfirmLabel(drawerState.mode)}
+                  </Button>
+                ) : null}
               </div>
             </SheetFooter>
           </>

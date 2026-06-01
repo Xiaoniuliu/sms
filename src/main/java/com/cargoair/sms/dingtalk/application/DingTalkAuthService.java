@@ -12,9 +12,6 @@ import org.springframework.stereotype.Service;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Service
 public class DingTalkAuthService {
@@ -43,20 +40,7 @@ public class DingTalkAuthService {
         body.put("appKeyConfigured", isConfigured(properties.getDingTalk().getAppKey()));
         body.put("mockPrefix", properties.getDingTalk().getMockPrefix());
 
-        if (!properties.getDingTalk().isMockEnabled()) {
-            body.put("mockAccounts", List.of());
-            return body;
-        }
-
-        Map<Long, UserEntity> usersById = userRepository.findAllByOrderByIdAsc().stream()
-                .filter(user -> user.getId() != null)
-                .collect(Collectors.toMap(UserEntity::getId, Function.identity(), (left, right) -> left, LinkedHashMap::new));
-
-        List<Map<String, Object>> mockAccounts = dingTalkUserMapRepository.findAllByActiveFlagOrderByIdAsc(ACTIVE_FLAG).stream()
-                .map(mapping -> toMockAccount(mapping, usersById.get(mapping.getUserId())))
-                .filter(Objects::nonNull)
-                .toList();
-        body.put("mockAccounts", mockAccounts);
+        body.put("mockAccounts", List.of());
         return body;
     }
 
@@ -102,20 +86,6 @@ public class DingTalkAuthService {
         }
 
         throw new AuthenticationRequiredException("Real DingTalk login is not configured yet. Enable mock mode or complete the real integration.");
-    }
-
-    private Map<String, Object> toMockAccount(DingTalkUserMapEntity mapping, UserEntity user) {
-        if (user == null || !"A".equalsIgnoreCase(user.getStatus())) {
-            return null;
-        }
-
-        Map<String, Object> row = new LinkedHashMap<>();
-        String mockPrefix = properties.getDingTalk().getMockPrefix() == null ? "" : properties.getDingTalk().getMockPrefix();
-        row.put("authCode", mockPrefix + mapping.getDingTalkUserId());
-        row.put("dingtalkUserId", mapping.getDingTalkUserId());
-        row.put("username", user.getUsername());
-        row.put("displayName", user.getDisplayName());
-        return row;
     }
 
     private boolean isConfigured(String value) {

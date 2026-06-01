@@ -36,6 +36,9 @@ public class UserEntity {
     @Column(name = "password_hash")
     private String passwordHash;
 
+    @Column(name = "user_source")
+    private String userSource;
+
     @Column
     private String mobile;
 
@@ -100,6 +103,14 @@ public class UserEntity {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    public String getUserSource() {
+        return userSource;
+    }
+
+    public void setUserSource(String userSource) {
+        this.userSource = userSource;
     }
 
     public String getMobile() {

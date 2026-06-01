@@ -2,25 +2,31 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
 
-const FRONTEND_URL = "http://localhost:5173";
-const BACKEND_URL = "http://localhost:8080";
+const FRONTEND_URL = process.env.SMS_SMOKE_FRONTEND_URL ?? "http://localhost:4174";
+const BACKEND_URL = process.env.SMS_SMOKE_BACKEND_URL ?? "http://localhost:8080";
 const OUTPUT_DIR = "D:/sms/target/playwright-smoke";
 
 const routes = [
   { name: "login-page", username: null, hash: "" },
-  { name: "admin-workbench", username: "sms.admin", hash: "#/workbench" },
-  { name: "admin-my-todos", username: "sms.admin", hash: "#/my-todos" },
-  { name: "admin-my-reports", username: "sms.admin", hash: "#/my-reports" },
-  { name: "admin-report-center", username: "sms.admin", hash: "#/report-center" },
-  { name: "supervisor-workbench", username: "cargo.supervisor", hash: "#/workbench" },
-  { name: "supervisor-my-todos", username: "cargo.supervisor", hash: "#/my-todos" },
-  { name: "supervisor-my-reports", username: "cargo.supervisor", hash: "#/my-reports" },
-  { name: "supervisor-rectification", username: "cargo.supervisor", hash: "#/rectification-tasks" },
-  { name: "contact-workbench", username: "cargo.contact", hash: "#/workbench" },
-  { name: "contact-report-center", username: "cargo.contact", hash: "#/report-center" },
-  { name: "contact-department-workbench", username: "cargo.contact", hash: "#/department-workbench" },
-  { name: "manager-workbench", username: "cargo.manager", hash: "#/workbench" },
-  { name: "manager-department-workbench", username: "cargo.manager", hash: "#/department-workbench" },
+  { name: "info-admin-workbench", username: "sms.admin", hash: "#/workbench" },
+  { name: "info-admin-my-todos", username: "sms.admin", hash: "#/my-todos" },
+  { name: "info-admin-report-center", username: "sms.admin", hash: "#/reports/center" },
+  { name: "reporter-owner-workbench", username: "cargo.supervisor", hash: "#/workbench" },
+  { name: "reporter-owner-my-reports", username: "cargo.supervisor", hash: "#/my-reports" },
+  { name: "reporter-owner-rectification", username: "cargo.supervisor", hash: "#/rectification/tasks" },
+  { name: "system-contact-workbench", username: "cargo.contact", hash: "#/workbench" },
+  { name: "system-contact-report-center", username: "cargo.contact", hash: "#/reports/center" },
+  { name: "system-contact-department-workbench", username: "cargo.contact", hash: "#/rectification/department" },
+  { name: "office-lead-workbench", username: "cargo.officelead", hash: "#/workbench" },
+  { name: "office-lead-department-workbench", username: "cargo.officelead", hash: "#/rectification/department" },
+  { name: "safety-office-lead-workbench", username: "safety.officelead", hash: "#/workbench" },
+  { name: "safety-office-lead-safety-side", username: "safety.officelead", hash: "#/rectification/verification" },
+  { name: "system-owner-workbench", username: "cargo.manager", hash: "#/workbench" },
+  { name: "system-owner-department-workbench", username: "cargo.manager", hash: "#/rectification/department" },
+  { name: "safety-contact-workbench", username: "safety.contact", hash: "#/workbench" },
+  { name: "safety-contact-safety-side", username: "safety.contact", hash: "#/rectification/verification" },
+  { name: "safety-auditor-workbench", username: "safety.auditor", hash: "#/workbench" },
+  { name: "safety-auditor-safety-side", username: "safety.auditor", hash: "#/rectification/verification" },
 ];
 
 async function ensureDir(dir) {
@@ -33,7 +39,7 @@ async function login(username) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       username,
-      password: "Sms@123456",
+      password: "admin123",
     }),
   });
   const body = await response.json();
@@ -61,6 +67,24 @@ async function capturePage(browser, route) {
   }
 
   const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      errors.push({ type: "console", text: message.text() });
+    }
+  });
+  page.on("pageerror", (error) => {
+    errors.push({ type: "pageerror", text: String(error) });
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400 && response.url().includes("/api/")) {
+      errors.push({
+        type: "response",
+        status: response.status(),
+        url: response.url(),
+      });
+    }
+  });
   await page.goto(`${FRONTEND_URL}/${route.hash}`, { waitUntil: "networkidle" });
   await page.screenshot({ path: path.join(OUTPUT_DIR, `${route.name}.png`), fullPage: true });
   const bodyText = await page.locator("body").innerText();
@@ -71,6 +95,7 @@ async function capturePage(browser, route) {
     hash: route.hash,
     title: await page.title(),
     url: page.url(),
+    errors,
     textPreview: bodyText.slice(0, 3000),
   };
 
@@ -95,9 +120,20 @@ async function main() {
   }
 
   await fs.writeFile(path.join(OUTPUT_DIR, "summary.json"), JSON.stringify(summary, null, 2), "utf8");
+  const failures = summary.filter((item) => item.errors.length > 0);
+  if (failures.length > 0) {
+    for (const failure of failures) {
+      console.error(`console/network errors on ${failure.name}`);
+      for (const error of failure.errors) {
+        console.error(JSON.stringify(error));
+      }
+    }
+    process.exitCode = 1;
+  }
 }
 
 main().catch((error) => {
   console.error(error);
   process.exit(1);
 });
+

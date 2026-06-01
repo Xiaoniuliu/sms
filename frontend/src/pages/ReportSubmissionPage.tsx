@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import { LoaderCircle, ShieldAlert } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ShieldAlert } from "lucide-react";
+import { Button, Checkbox, Input, Radio, TextArea } from "@douyinfe/semi-ui";
 import { AttachmentCenter } from "@/components/AttachmentCenter";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { WorkNotice, WorkRail, WorkSection, WorkSectionIntro } from "@/components/sms/work-surface";
+import { SmsConfirmModal, SmsFormSection } from "@/components/sms";
 import { DateTimeConfirmField } from "@/components/ui/datetime-confirm-field";
 import {
   createEmptyMandatoryForm,
@@ -21,7 +22,8 @@ import {
   yesNoOptions,
 } from "@/lib/report-submission";
 import { smsApi } from "@/lib/sms-api";
-import type { CreateReportPayload, CurrentUser, MandatoryReportForm } from "@/lib/sms-types";
+import { SMS_PERMISSIONS, type SmsPermission } from "@/lib/sms-access";
+import type { AttachmentFileSummary, CreateReportPayload, CurrentUser, MandatoryReportForm } from "@/lib/sms-types";
 
 type ReportVariant = "VOLUNTARY" | "MANDATORY" | "ANONYMOUS";
 
@@ -29,6 +31,7 @@ interface ReportSubmissionPageProps {
   variant: ReportVariant;
   currentUser: CurrentUser | null;
   currentUserError: string;
+  permissions: Set<SmsPermission>;
   publicMode?: boolean;
 }
 
@@ -44,6 +47,7 @@ interface BasicReportForm {
 }
 
 type ErrorMap = Record<string, string>;
+type NativeTextChange = { target: { value: string } };
 
 const REPORT_TYPE_LABELS: Record<ReportVariant, string> = {
   VOLUNTARY: "自愿",
@@ -51,10 +55,11 @@ const REPORT_TYPE_LABELS: Record<ReportVariant, string> = {
   ANONYMOUS: "匿名",
 };
 
-const inputClass =
-  "h-11 w-full rounded-2xl border border-slate-200 bg-slate-50/80 px-3 text-sm outline-none transition focus:border-slate-300 focus:ring-2 focus:ring-slate-200";
-const textareaClass =
-  "min-h-[120px] w-full rounded-2xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-sm outline-none transition focus:border-slate-300 focus:ring-2 focus:ring-slate-200";
+const SUBMIT_PERMISSIONS: Record<ReportVariant, SmsPermission> = {
+  VOLUNTARY: SMS_PERMISSIONS.reportVoluntarySubmit,
+  MANDATORY: SMS_PERMISSIONS.reportMandatorySubmit,
+  ANONYMOUS: SMS_PERMISSIONS.reportAnonymousSubmit,
+};
 
 function createEmptyBasicForm(): BasicReportForm {
   return {
@@ -69,11 +74,12 @@ function createEmptyBasicForm(): BasicReportForm {
   };
 }
 
-function createDraftAttachmentNo() {
+function createDraftAttachmentNo(userId?: string | number | null) {
+  const ownerPrefix = userId ? `u${userId}-` : "";
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `draft-${crypto.randomUUID()}`;
+    return `${ownerPrefix}draft-${crypto.randomUUID()}`;
   }
-  return `draft-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return `${ownerPrefix}draft-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 function toggleArrayValue(values: string[], value: string) {
@@ -133,12 +139,39 @@ function FieldError({ message }: { message?: string }) {
   return <p className="text-sm text-destructive">{message}</p>;
 }
 
-function SectionTitle({ title, description }: { title: string; description?: string }) {
+function FormTextInput({
+  value,
+  onChange,
+  placeholder,
+  disabled,
+}: {
+  value: string;
+  onChange?: (event: NativeTextChange) => void;
+  placeholder?: string;
+  disabled?: boolean;
+}) {
+  return <Input value={value} placeholder={placeholder} disabled={disabled} style={{ width: "100%" }} onChange={(nextValue) => onChange?.({ target: { value: nextValue } })} />;
+}
+
+function FormTextArea({
+  value,
+  onChange,
+  placeholder,
+  disabled,
+}: {
+  value: string;
+  onChange?: (event: NativeTextChange) => void;
+  placeholder?: string;
+  disabled?: boolean;
+}) {
   return (
-    <div className="space-y-1">
-      <h3 className="text-lg font-semibold tracking-tight text-slate-950">{title}</h3>
-      {description ? <p className="text-sm leading-6 text-slate-500">{description}</p> : null}
-    </div>
+    <TextArea
+      value={value}
+      placeholder={placeholder}
+      disabled={disabled}
+      autosize={{ minRows: 4, maxRows: 8 }}
+      onChange={(nextValue) => onChange?.({ target: { value: nextValue } })}
+    />
   );
 }
 
@@ -152,12 +185,9 @@ function FormSection({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="rounded-[2rem] border-white/75 bg-white/92 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
-      <CardHeader>
-        <SectionTitle title={title} description={description} />
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
+    <SmsFormSection title={title} description={description} className="bg-white px-5">
+      <div>{children}</div>
+    </SmsFormSection>
   );
 }
 
@@ -170,16 +200,20 @@ function SummaryField({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ReportSubmissionPage({ variant, currentUser, currentUserError, publicMode = false }: ReportSubmissionPageProps) {
+export function ReportSubmissionPage({ variant, currentUser, currentUserError, permissions, publicMode = false }: ReportSubmissionPageProps) {
   const meta = useMemo(() => getPageMeta(variant), [variant]);
   const placeholders = useMemo(() => getSharedFieldPlaceholders(variant), [variant]);
+  const canSubmit = publicMode || permissions.has(SUBMIT_PERMISSIONS[variant]);
   const [basicForm, setBasicForm] = useState<BasicReportForm>(createEmptyBasicForm);
   const [mandatoryForm, setMandatoryForm] = useState<MandatoryReportForm>(() => createEmptyMandatoryForm(currentUser));
   const [errors, setErrors] = useState<ErrorMap>({});
   const [submitError, setSubmitError] = useState("");
   const [submitSuccess, setSubmitSuccess] = useState<{ reportNo: string; type: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [draftAttachmentNo, setDraftAttachmentNo] = useState(() => createDraftAttachmentNo());
+  const [draftAttachmentNo, setDraftAttachmentNo] = useState(() => createDraftAttachmentNo(currentUser?.userId));
+  const [draftAttachments, setDraftAttachments] = useState<AttachmentFileSummary[]>([]);
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const submitInFlightRef = useRef(false);
 
   useEffect(() => {
     if (variant !== "MANDATORY") {
@@ -199,7 +233,9 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
     setSubmitSuccess(null);
     setBasicForm(createEmptyBasicForm());
     setMandatoryForm(createEmptyMandatoryForm(currentUser));
-    setDraftAttachmentNo(createDraftAttachmentNo());
+    setDraftAttachmentNo(createDraftAttachmentNo(currentUser?.userId));
+    setDraftAttachments([]);
+    setConfirmSubmitOpen(false);
   }, [currentUser, variant]);
 
   function setBasicValue<K extends keyof BasicReportForm>(key: K, value: BasicReportForm[K]) {
@@ -275,14 +311,8 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
     return Object.keys(nextErrors).length === 0;
   }
 
-  async function handleSubmit() {
-    if (!validate()) return;
-
-    setSubmitting(true);
-    setSubmitError("");
-    setSubmitSuccess(null);
-
-    const payload: CreateReportPayload =
+  function buildSubmitPayload(): CreateReportPayload {
+    return (
       variant === "MANDATORY"
         ? {
             type: "MANDATORY",
@@ -309,30 +339,65 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
             cargoType: basicForm.cargoType.trim(),
             dangerousGoodsClass: basicForm.dangerousGoodsClass.trim(),
             channel: "WEB",
-            attachmentDraftNo: draftAttachmentNo,
-          };
+            attachmentDraftNo: variant === "ANONYMOUS" ? undefined : draftAttachmentNo,
+          }
+    );
+  }
+
+  async function submitReport() {
+    if (submitInFlightRef.current) {
+      return;
+    }
+    submitInFlightRef.current = true;
+    setSubmitting(true);
+    setSubmitError("");
+    setSubmitSuccess(null);
 
     try {
-      const result = await smsApi.createReport(payload);
+      const result = await smsApi.createReport(buildSubmitPayload());
       setSubmitSuccess({ reportNo: result.reportNo, type: result.type });
       setErrors({});
       setSubmitError("");
       setBasicForm(createEmptyBasicForm());
       setMandatoryForm(createEmptyMandatoryForm(currentUser));
-      setDraftAttachmentNo(createDraftAttachmentNo());
+      setDraftAttachmentNo(createDraftAttachmentNo(currentUser?.userId));
+      setDraftAttachments([]);
+      setConfirmSubmitOpen(false);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "提交失败，请稍后重试。");
     } finally {
+      submitInFlightRef.current = false;
       setSubmitting(false);
     }
+  }
+
+  async function handleSubmit() {
+    if (!canSubmit) {
+      setSubmitError("当前账号没有提交该类型报告的权限。");
+      return;
+    }
+    if (!validate()) return;
+
+    setSubmitError("");
+    setConfirmSubmitOpen(true);
+  }
+
+  function getSubmitConfirmMessage() {
+    if (draftAttachments.length === 0) {
+      return "将提交报告。本次没有待随提交转挂的未提交附件。";
+    }
+
+    return `将提交报告，并确认 ${draftAttachments.length} 个附件作为本次报告提交证据：${draftAttachments
+      .map((item) => item.fileName)
+      .join("、")}。确认后这些附件会进入报告处理历史。`;
   }
 
   function renderCheckboxGroup(options: string[], values: string[], onToggle: (next: string[]) => void) {
     return (
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {options.map((option) => (
-          <label key={option} className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50/70 px-3 py-3 text-sm text-slate-700">
-            <input type="checkbox" checked={values.includes(option)} onChange={() => onToggle(toggleArrayValue(values, option))} />
+          <label key={option} className="flex min-h-10 items-center gap-2 border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+            <Checkbox checked={values.includes(option)} onChange={() => onToggle(toggleArrayValue(values, option))} />
             <span>{option}</span>
           </label>
         ))}
@@ -344,8 +409,8 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
     return (
       <div className="flex flex-wrap gap-3">
         {options.map((option) => (
-          <label key={option} className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50/70 px-3 py-3 text-sm text-slate-700">
-            <input type="radio" name={name} checked={value === option} onChange={() => onChange(option)} />
+          <label key={option} className="flex min-h-10 items-center gap-2 border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+            <Radio name={name} checked={value === option} onChange={() => onChange(option)} />
             <span>{option}</span>
           </label>
         ))}
@@ -355,50 +420,58 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
 
   return (
     <div className="space-y-6 pb-20 lg:pb-6">
-      <Card className="rounded-[2rem] border-white/75 bg-[linear-gradient(145deg,rgba(255,255,255,0.96),rgba(248,250,251,0.94))] shadow-[0_24px_60px_rgba(15,23,42,0.06)]">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-2xl tracking-tight">
+      <WorkSection className="space-y-3">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 rounded-2xl border border-slate-200 bg-slate-50 p-2 text-slate-700">
             <ShieldAlert className="size-5" />
-            {meta.title}
-          </CardTitle>
-          <CardDescription className="leading-6">{meta.description}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="rounded-3xl border border-slate-200 bg-slate-50/70 px-4 py-4 text-sm leading-6 text-slate-700">{meta.banner}</div>
-          {variant === "ANONYMOUS" ? <p className="text-sm text-slate-500">该页面不会展示个人身份字段，也不会要求登录后再填写。</p> : null}
-          {!publicMode && currentUserError ? <p className="text-sm text-warning">{currentUserError}</p> : null}
-        </CardContent>
-      </Card>
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-2xl font-semibold tracking-tight text-slate-950">{meta.title}</h2>
+            <p className="leading-6 text-slate-600">{meta.description}</p>
+          </div>
+        </div>
+        <WorkNotice>{meta.banner}</WorkNotice>
+        {variant === "ANONYMOUS" ? <p className="text-sm text-slate-500">该页面不会展示个人身份字段，也不会要求登录后再填写。</p> : null}
+        {!publicMode && currentUserError ? <WorkNotice tone="warning">{currentUserError}</WorkNotice> : null}
+      </WorkSection>
 
       {submitSuccess ? (
         <div className="space-y-4">
           <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 text-sm text-emerald-700">
             已成功提交{REPORT_TYPE_LABELS[submitSuccess.type as ReportVariant] ?? "该类型"}报告，编号为 {submitSuccess.reportNo}。
           </div>
-          <AttachmentCenter
-            businessType="report"
-            businessNo={submitSuccess.reportNo}
-            title="报告附件"
-            description="报告已提交成功，可继续上传附件补充现场图片、文档和佐证材料。"
-          />
+          {variant !== "ANONYMOUS" ? (
+            <AttachmentCenter
+              businessType="report"
+              businessNo={submitSuccess.reportNo}
+              title="报告附件"
+              description="只读查看已随本次报告提交的附件证据。"
+              allowUpload={false}
+              showDrafts={false}
+            />
+          ) : null}
         </div>
       ) : null}
-      {submitError ? <div className="rounded-2xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">{submitError}</div> : null}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-6">
+          {submitError ? <WorkNotice tone="danger">{submitError}</WorkNotice> : null}
 
-      {!submitSuccess ? (
-        <AttachmentCenter
-          businessType="report-draft"
-          businessNo={draftAttachmentNo}
-          title="提报附件草稿区"
-          description="可先上传图片、文档和录音等佐证材料。提交报告时，草稿附件会自动转挂到正式报告编号下。"
-        />
-      ) : null}
+          {!submitSuccess && variant !== "ANONYMOUS" ? (
+            <AttachmentCenter
+              businessType="report-draft"
+              businessNo={draftAttachmentNo}
+              stage="REPORT_SUBMIT"
+              title="提报未提交附件区"
+              description="可先上传图片、文档和录音等佐证材料。提交报告时，未提交附件会自动转挂到正式报告编号下。"
+              onDraftChange={setDraftAttachments}
+            />
+          ) : null}
 
-      <FormSection title="基础信息" description="三类报告共用的提交骨架。强制报告会在下方继续补充固定模板字段。">
+          <FormSection title="基础信息" description="三类报告共用的提交骨架。强制报告会在下方继续补充固定模板字段。">
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2 md:col-span-2">
             <label className="text-sm font-medium text-slate-700">报告标题 *</label>
-            <input className={inputClass} value={basicForm.title} onChange={(event) => setBasicValue("title", event.target.value)} placeholder="请填写报告标题" />
+            <FormTextInput value={basicForm.title} onChange={(event) => setBasicValue("title", event.target.value)} placeholder="请填写报告标题" />
             <FieldError message={errors.title} />
           </div>
           <div className="space-y-2">
@@ -409,7 +482,7 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium text-slate-700">航班号{variant === "MANDATORY" ? " *" : ""}</label>
-            <input className={inputClass} value={basicForm.flightNo} onChange={(event) => setBasicValue("flightNo", event.target.value)} placeholder={placeholders.flightNo} />
+            <FormTextInput value={basicForm.flightNo} onChange={(event) => setBasicValue("flightNo", event.target.value)} placeholder={placeholders.flightNo} />
             <FieldError message={errors.flightNo} />
           </div>
 
@@ -417,12 +490,12 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
             <>
               <div className="space-y-2 md:col-span-2">
                 <label className="text-sm font-medium text-slate-700">发生地点 *</label>
-                <input className={inputClass} value={basicForm.occurrenceLocation} onChange={(event) => setBasicValue("occurrenceLocation", event.target.value)} placeholder="如货站、停机坪、作业区" />
+                <FormTextInput value={basicForm.occurrenceLocation} onChange={(event) => setBasicValue("occurrenceLocation", event.target.value)} placeholder="如货站、停机坪、作业区" />
                 <FieldError message={errors.occurrenceLocation} />
               </div>
               <div className="space-y-2 md:col-span-2">
                 <label className="text-sm font-medium text-slate-700">问题描述 *</label>
-                <textarea className={textareaClass} value={basicForm.description} onChange={(event) => setBasicValue("description", event.target.value)} placeholder="请描述发现的问题、隐患或建议" />
+                <FormTextArea value={basicForm.description} onChange={(event) => setBasicValue("description", event.target.value)} placeholder="请描述发现的问题、隐患或建议" />
                 <FieldError message={errors.description} />
               </div>
             </>
@@ -430,15 +503,15 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
 
           <div className="space-y-2">
             <label className="text-sm font-medium text-slate-700">机号</label>
-            <input className={inputClass} value={basicForm.aircraftNo} onChange={(event) => setBasicValue("aircraftNo", event.target.value)} placeholder={placeholders.aircraftNo} />
+            <FormTextInput value={basicForm.aircraftNo} onChange={(event) => setBasicValue("aircraftNo", event.target.value)} placeholder={placeholders.aircraftNo} />
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium text-slate-700">货物类型</label>
-            <input className={inputClass} value={basicForm.cargoType} onChange={(event) => setBasicValue("cargoType", event.target.value)} placeholder={placeholders.cargoType} />
+            <FormTextInput value={basicForm.cargoType} onChange={(event) => setBasicValue("cargoType", event.target.value)} placeholder={placeholders.cargoType} />
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium text-slate-700">危险品类别</label>
-            <input className={inputClass} value={basicForm.dangerousGoodsClass} onChange={(event) => setBasicValue("dangerousGoodsClass", event.target.value)} placeholder={placeholders.dangerousGoodsClass} />
+            <FormTextInput value={basicForm.dangerousGoodsClass} onChange={(event) => setBasicValue("dangerousGoodsClass", event.target.value)} placeholder={placeholders.dangerousGoodsClass} />
           </div>
         </div>
       </FormSection>
@@ -449,11 +522,11 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">收件日期</label>
-                <input className={inputClass} value={mandatoryForm.dateReceived} disabled placeholder="提交后生成" />
+                <FormTextInput value={mandatoryForm.dateReceived} disabled placeholder="提交后生成" />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">事件编号</label>
-                <input className={inputClass} value={mandatoryForm.occurrenceNo} disabled placeholder="提交后生成" />
+                <FormTextInput value={mandatoryForm.occurrenceNo} disabled placeholder="提交后生成" />
               </div>
             </div>
           </FormSection>
@@ -462,17 +535,17 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">机型及系列 *</label>
-                <input className={inputClass} value={mandatoryForm.aircraftTypeSeries} onChange={(event) => setMandatoryValue("aircraftTypeSeries", event.target.value)} />
+                <FormTextInput value={mandatoryForm.aircraftTypeSeries} onChange={(event) => setMandatoryValue("aircraftTypeSeries", event.target.value)} />
                 <FieldError message={errors.aircraftTypeSeries} />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">注册号 *</label>
-                <input className={inputClass} value={mandatoryForm.registration} onChange={(event) => setMandatoryValue("registration", event.target.value)} />
+                <FormTextInput value={mandatoryForm.registration} onChange={(event) => setMandatoryValue("registration", event.target.value)} />
                 <FieldError message={errors.registration} />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">运营人 *</label>
-                <input className={inputClass} value={mandatoryForm.operator} onChange={(event) => setMandatoryValue("operator", event.target.value)} />
+                <FormTextInput value={mandatoryForm.operator} onChange={(event) => setMandatoryValue("operator", event.target.value)} />
                 <FieldError message={errors.operator} />
               </div>
               <div className="space-y-2">
@@ -489,41 +562,41 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">起点 *</label>
-                  <input className={inputClass} value={mandatoryForm.fromAirport} onChange={(event) => setMandatoryValue("fromAirport", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.fromAirport} onChange={(event) => setMandatoryValue("fromAirport", event.target.value)} />
                   <FieldError message={errors.fromAirport} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">终点 *</label>
-                  <input className={inputClass} value={mandatoryForm.toAirport} onChange={(event) => setMandatoryValue("toAirport", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.toAirport} onChange={(event) => setMandatoryValue("toAirport", event.target.value)} />
                   <FieldError message={errors.toAirport} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">位置</label>
-                  <input className={inputClass} value={mandatoryForm.position} onChange={(event) => setMandatoryValue("position", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.position} onChange={(event) => setMandatoryValue("position", event.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">风</label>
-                  <input className={inputClass} value={mandatoryForm.wind} onChange={(event) => setMandatoryValue("wind", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.wind} onChange={(event) => setMandatoryValue("wind", event.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">IAS</label>
-                  <input className={inputClass} value={mandatoryForm.ias} onChange={(event) => setMandatoryValue("ias", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.ias} onChange={(event) => setMandatoryValue("ias", event.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">高度 (ft)</label>
-                  <input className={inputClass} value={mandatoryForm.heightFt} onChange={(event) => setMandatoryValue("heightFt", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.heightFt} onChange={(event) => setMandatoryValue("heightFt", event.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">OAT (°C)</label>
-                  <input className={inputClass} value={mandatoryForm.oatCelsius} onChange={(event) => setMandatoryValue("oatCelsius", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.oatCelsius} onChange={(event) => setMandatoryValue("oatCelsius", event.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">能见度</label>
-                  <input className={inputClass} value={mandatoryForm.visibility} onChange={(event) => setMandatoryValue("visibility", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.visibility} onChange={(event) => setMandatoryValue("visibility", event.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">使用跑道</label>
-                  <input className={inputClass} value={mandatoryForm.runwayUsed} onChange={(event) => setMandatoryValue("runwayUsed", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.runwayUsed} onChange={(event) => setMandatoryValue("runwayUsed", event.target.value)} />
                 </div>
               </div>
 
@@ -559,11 +632,11 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">云高 (ft)</label>
-                  <input className={inputClass} value={mandatoryForm.cloud.heightFt} onChange={(event) => setMandatoryValue("cloud", { ...mandatoryForm.cloud, heightFt: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.cloud.heightFt} onChange={(event) => setMandatoryValue("cloud", { ...mandatoryForm.cloud, heightFt: event.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">云量 (8ths)</label>
-                  <input className={inputClass} value={mandatoryForm.cloud.amountEighths} onChange={(event) => setMandatoryValue("cloud", { ...mandatoryForm.cloud, amountEighths: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.cloud.amountEighths} onChange={(event) => setMandatoryValue("cloud", { ...mandatoryForm.cloud, amountEighths: event.target.value })} />
                 </div>
               </div>
 
@@ -618,7 +691,7 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
               <FieldError message={errors.occurrenceType} />
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">其他说明</label>
-                <textarea className={textareaClass} value={mandatoryForm.occurrenceType.otherText} onChange={(event) => setMandatoryValue("occurrenceType", { ...mandatoryForm.occurrenceType, otherText: event.target.value })} />
+                <FormTextArea value={mandatoryForm.occurrenceType.otherText} onChange={(event) => setMandatoryValue("occurrenceType", { ...mandatoryForm.occurrenceType, otherText: event.target.value })} />
                 <FieldError message={errors.occurrenceTypeOtherText} />
               </div>
             </div>
@@ -627,7 +700,7 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
           <FormSection title="6. 事件说明">
             <div className="space-y-2">
               <label className="text-sm font-medium text-slate-700">事件描述 *</label>
-              <textarea className={textareaClass} value={mandatoryForm.occurrenceDescription} onChange={(event) => setMandatoryValue("occurrenceDescription", event.target.value)} />
+              <FormTextArea value={mandatoryForm.occurrenceDescription} onChange={(event) => setMandatoryValue("occurrenceDescription", event.target.value)} />
               <FieldError message={errors.occurrenceDescription} />
             </div>
           </FormSection>
@@ -636,38 +709,38 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2 md:col-span-2">
                 <label className="text-sm font-medium text-slate-700">维修工程详情</label>
-                <textarea className={textareaClass} value={mandatoryForm.maintenanceEngineeringDetails} onChange={(event) => setMandatoryValue("maintenanceEngineeringDetails", event.target.value)} />
+                <FormTextArea value={mandatoryForm.maintenanceEngineeringDetails} onChange={(event) => setMandatoryValue("maintenanceEngineeringDetails", event.target.value)} />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">发动机型号/系列</label>
-                <input className={inputClass} value={mandatoryForm.engineTypeSeries} onChange={(event) => setMandatoryValue("engineTypeSeries", event.target.value)} />
+                <FormTextInput value={mandatoryForm.engineTypeSeries} onChange={(event) => setMandatoryValue("engineTypeSeries", event.target.value)} />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">部件/组件</label>
-                <input className={inputClass} value={mandatoryForm.componentPart} onChange={(event) => setMandatoryValue("componentPart", event.target.value)} />
+                <FormTextInput value={mandatoryForm.componentPart} onChange={(event) => setMandatoryValue("componentPart", event.target.value)} />
                 <FieldError message={errors.componentPart} />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">制造商</label>
-                <input className={inputClass} value={mandatoryForm.manufacturer} onChange={(event) => setMandatoryValue("manufacturer", event.target.value)} />
+                <FormTextInput value={mandatoryForm.manufacturer} onChange={(event) => setMandatoryValue("manufacturer", event.target.value)} />
                 <FieldError message={errors.manufacturer} />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">件号</label>
-                <input className={inputClass} value={mandatoryForm.partNo} onChange={(event) => setMandatoryValue("partNo", event.target.value)} />
+                <FormTextInput value={mandatoryForm.partNo} onChange={(event) => setMandatoryValue("partNo", event.target.value)} />
                 <FieldError message={errors.partNo} />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">序列号</label>
-                <input className={inputClass} value={mandatoryForm.serialNo} onChange={(event) => setMandatoryValue("serialNo", event.target.value)} />
+                <FormTextInput value={mandatoryForm.serialNo} onChange={(event) => setMandatoryValue("serialNo", event.target.value)} />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">手册引用</label>
-                <input className={inputClass} value={mandatoryForm.manualRef} onChange={(event) => setMandatoryValue("manualRef", event.target.value)} />
+                <FormTextInput value={mandatoryForm.manualRef} onChange={(event) => setMandatoryValue("manualRef", event.target.value)} />
               </div>
               <div className="space-y-2 md:col-span-2">
                 <label className="text-sm font-medium text-slate-700">大修/修理机构</label>
-                <input className={inputClass} value={mandatoryForm.componentOhRepairOrg} onChange={(event) => setMandatoryValue("componentOhRepairOrg", event.target.value)} />
+                <FormTextInput value={mandatoryForm.componentOhRepairOrg} onChange={(event) => setMandatoryValue("componentOhRepairOrg", event.target.value)} />
               </div>
             </div>
           </FormSection>
@@ -677,46 +750,46 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
               <div className="grid gap-4 md:grid-cols-4">
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">航空器小时数</label>
-                  <input className={inputClass} value={mandatoryForm.aircraftUtilisation.hours} onChange={(event) => setMandatoryValue("aircraftUtilisation", { ...mandatoryForm.aircraftUtilisation, hours: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.aircraftUtilisation.hours} onChange={(event) => setMandatoryValue("aircraftUtilisation", { ...mandatoryForm.aircraftUtilisation, hours: event.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">航空器循环数</label>
-                  <input className={inputClass} value={mandatoryForm.aircraftUtilisation.cycles} onChange={(event) => setMandatoryValue("aircraftUtilisation", { ...mandatoryForm.aircraftUtilisation, cycles: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.aircraftUtilisation.cycles} onChange={(event) => setMandatoryValue("aircraftUtilisation", { ...mandatoryForm.aircraftUtilisation, cycles: event.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">航空器起落数</label>
-                  <input className={inputClass} value={mandatoryForm.aircraftUtilisation.landings} onChange={(event) => setMandatoryValue("aircraftUtilisation", { ...mandatoryForm.aircraftUtilisation, landings: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.aircraftUtilisation.landings} onChange={(event) => setMandatoryValue("aircraftUtilisation", { ...mandatoryForm.aircraftUtilisation, landings: event.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">航空器总计</label>
-                  <input className={inputClass} value={mandatoryForm.aircraftUtilisation.total} onChange={(event) => setMandatoryValue("aircraftUtilisation", { ...mandatoryForm.aircraftUtilisation, total: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.aircraftUtilisation.total} onChange={(event) => setMandatoryValue("aircraftUtilisation", { ...mandatoryForm.aircraftUtilisation, total: event.target.value })} />
                 </div>
               </div>
 
               <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">部件小时数</label>
-                  <input className={inputClass} value={mandatoryForm.engineComponentUtilisation.hours} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, hours: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.engineComponentUtilisation.hours} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, hours: event.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">部件循环数</label>
-                  <input className={inputClass} value={mandatoryForm.engineComponentUtilisation.cycles} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, cycles: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.engineComponentUtilisation.cycles} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, cycles: event.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">部件起落数</label>
-                  <input className={inputClass} value={mandatoryForm.engineComponentUtilisation.landings} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, landings: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.engineComponentUtilisation.landings} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, landings: event.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">部件总计</label>
-                  <input className={inputClass} value={mandatoryForm.engineComponentUtilisation.total} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, total: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.engineComponentUtilisation.total} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, total: event.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">自大修后</label>
-                  <input className={inputClass} value={mandatoryForm.engineComponentUtilisation.sinceOhRepair} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, sinceOhRepair: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.engineComponentUtilisation.sinceOhRepair} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, sinceOhRepair: event.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">自检查后</label>
-                  <input className={inputClass} value={mandatoryForm.engineComponentUtilisation.sinceInspection} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, sinceInspection: event.target.value })} />
+                  <FormTextInput value={mandatoryForm.engineComponentUtilisation.sinceInspection} onChange={(event) => setMandatoryValue("engineComponentUtilisation", { ...mandatoryForm.engineComponentUtilisation, sinceInspection: event.target.value })} />
                 </div>
               </div>
 
@@ -747,30 +820,30 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">需进一步行动单位</label>
-                  <input className={inputClass} value={mandatoryForm.furtherActionRequiredBy} onChange={(event) => setMandatoryValue("furtherActionRequiredBy", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.furtherActionRequiredBy} onChange={(event) => setMandatoryValue("furtherActionRequiredBy", event.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">部门/传真</label>
-                  <input className={inputClass} value={mandatoryForm.divisionFax} onChange={(event) => setMandatoryValue("divisionFax", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.divisionFax} onChange={(event) => setMandatoryValue("divisionFax", event.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">姓名 *</label>
-                  <input className={inputClass} value={mandatoryForm.reporterName} onChange={(event) => setMandatoryValue("reporterName", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.reporterName} onChange={(event) => setMandatoryValue("reporterName", event.target.value)} />
                   <FieldError message={errors.reporterName} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">职务 *</label>
-                  <input className={inputClass} value={mandatoryForm.reporterPosition} onChange={(event) => setMandatoryValue("reporterPosition", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.reporterPosition} onChange={(event) => setMandatoryValue("reporterPosition", event.target.value)} />
                   <FieldError message={errors.reporterPosition} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">雇主名称 *</label>
-                  <input className={inputClass} value={mandatoryForm.employerName} onChange={(event) => setMandatoryValue("employerName", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.employerName} onChange={(event) => setMandatoryValue("employerName", event.target.value)} />
                   <FieldError message={errors.employerName} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">签名</label>
-                  <input className={inputClass} value={mandatoryForm.signature} onChange={(event) => setMandatoryValue("signature", event.target.value)} />
+                  <FormTextInput value={mandatoryForm.signature} onChange={(event) => setMandatoryValue("signature", event.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">日期 *</label>
@@ -810,12 +883,36 @@ export function ReportSubmissionPage({ variant, currentUser, currentUserError, p
         </>
       ) : null}
 
-      <div className="flex justify-end">
-        <Button onClick={() => void handleSubmit()} disabled={submitting} className="min-w-40 rounded-2xl">
-          {submitting ? <LoaderCircle className="size-4 animate-spin" /> : null}
-          {meta.submitText}
-        </Button>
+        </div>
+
+        {!submitSuccess ? (
+          <WorkRail>
+            <WorkSection className="space-y-4">
+              <WorkSectionIntro title="提交操作" description="当前页只保留真实提交动作，不新增草稿或额外流程入口。" />
+              {!canSubmit ? <WorkNotice tone="warning">当前账号没有提交该类型报告的权限。</WorkNotice> : null}
+              {variant === "MANDATORY" ? (
+                <WorkNotice>
+                  强制报告采用单页长表单提交方式。请先完成左侧字段，再执行最终提交。
+                </WorkNotice>
+              ) : null}
+              {canSubmit ? (
+                <Button type="primary" theme="solid" loading={submitting} onClick={() => void handleSubmit()} disabled={submitting} className="min-w-40">
+                  {meta.submitText}
+                </Button>
+              ) : null}
+            </WorkSection>
+          </WorkRail>
+        ) : null}
       </div>
+      <SmsConfirmModal
+        open={confirmSubmitOpen}
+        title="确认提交报告"
+        message={getSubmitConfirmMessage()}
+        confirmText="确认提交"
+        loading={submitting}
+        onConfirm={() => void submitReport()}
+        onCancel={() => setConfirmSubmitOpen(false)}
+      />
     </div>
   );
 }

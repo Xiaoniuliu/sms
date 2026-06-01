@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
-import { LoaderCircle, RefreshCcw } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { SMS_PERMISSIONS, type SmsPermission } from "@/lib/sms-access";
-import { smsApi } from "@/lib/sms-api";
+import { RefreshCcw } from "lucide-react";
+
 import {
-  formatDateTime,
-  getRectificationStageLabel,
-  getRectificationStatusLabel,
-  getReportStageLabel,
-  getReportStatusLabel,
-  getStatusBadgeVariant,
-} from "@/lib/sms-display";
-import { buildWorkflowTodos, canLoadRectificationTodos } from "@/lib/workflow-todos";
-import type { CurrentUser, RectificationStatus, RectificationTaskItem, ReportListItem } from "@/lib/sms-types";
+  SmsButton,
+  SmsDataTable,
+  SmsFilterBar,
+  SmsStatusTag,
+  SmsTableToolbar,
+  type SmsStatusTone,
+  type SmsTableColumn,
+} from "@/components/sms";
+import type { SmsPermission } from "@/lib/sms-access";
+import { smsApi } from "@/lib/sms-api";
+import { formatDateTime } from "@/lib/sms-display";
+import type { CurrentUser, WorkbenchTodoItem } from "@/lib/sms-types";
+import { resolveWorkbenchActionLabel, resolveWorkbenchStageLabel, resolveWorkbenchStatusLabel } from "@/lib/workbench-todo-display";
 
 interface MyTodosPageProps {
   currentUser: CurrentUser | null;
@@ -22,50 +22,41 @@ interface MyTodosPageProps {
   permissions: Set<SmsPermission>;
 }
 
-export function MyTodosPage({ currentUser, currentUserError, permissions }: MyTodosPageProps) {
-  const pageSize = 6;
-  const [reports, setReports] = useState<ReportListItem[]>([]);
-  const [tasks, setTasks] = useState<RectificationTaskItem[]>([]);
+type TodoRow = WorkbenchTodoItem & { id: string };
+
+function todoTone(status: string): SmsStatusTone {
+  if (["CLOSED", "COMPLETED", "PUBLISHED"].includes(status)) return "success";
+  if (["REJECTED", "VOIDED", "OVERDUE"].includes(status)) return "danger";
+  if (["PENDING", "WAITING", "SUBMITTED"].some((part) => status.includes(part))) return "warning";
+  return "processing";
+}
+
+function field(label: string, value: string | number | null | undefined) {
+  const displayValue = value === null || value === undefined || value === "" ? "-" : value;
+  return (
+    <div className="min-w-0">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className="mt-1 truncate text-sm font-medium text-slate-900">{displayValue}</p>
+    </div>
+  );
+}
+
+export function MyTodosPage({ currentUserError }: MyTodosPageProps) {
+  const [todos, setTodos] = useState<WorkbenchTodoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
+  const [typeFilter, setTypeFilter] = useState("ALL");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
-  const [currentPage, setCurrentPage] = useState(1);
-
-  const myTodos = useMemo(() => buildWorkflowTodos(reports, tasks, currentUser, permissions), [reports, tasks, currentUser, permissions]);
-
-  const filteredTodos = useMemo(() => myTodos.filter((item) => roleFilter === "ALL" || item.roleHint === roleFilter), [myTodos, roleFilter]);
-
-  const sortedTodos = useMemo(() => {
-    const data = [...filteredTodos];
-    data.sort((left, right) => {
-      const leftSortNo = left.taskNo ?? left.reportNo;
-      const rightSortNo = right.taskNo ?? right.reportNo;
-      const compared = leftSortNo.localeCompare(rightSortNo);
-      return sortDirection === "asc" ? compared : -compared;
-    });
-    return data;
-  }, [filteredTodos, sortDirection]);
-
-  const totalPages = Math.max(1, Math.ceil(sortedTodos.length / pageSize));
-  const pagedTodos = useMemo(() => sortedTodos.slice((currentPage - 1) * pageSize, currentPage * pageSize), [currentPage, sortedTodos]);
 
   async function loadTodos() {
     setLoading(true);
     try {
-      const [reportResult, rectificationResult] = await Promise.allSettled([
-        permissions.has(SMS_PERMISSIONS.reportCenterView) || permissions.has(SMS_PERMISSIONS.myReportView) ? smsApi.listReports() : Promise.resolve([] as ReportListItem[]),
-        canLoadRectificationTodos(permissions) ? smsApi.listRectifications() : Promise.resolve([] as RectificationTaskItem[]),
-      ]);
-
-      setReports(reportResult.status === "fulfilled" ? reportResult.value : []);
-      setTasks(rectificationResult.status === "fulfilled" ? rectificationResult.value : []);
-      const firstError =
-        (reportResult.status === "rejected" ? reportResult.reason : null) ?? (rectificationResult.status === "rejected" ? rectificationResult.reason : null);
-      setError(firstError instanceof Error ? firstError.message : "");
+      const data = await smsApi.getWorkbenchTodos();
+      setTodos(data);
+      setError("");
     } catch (loadError) {
-      setReports([]);
-      setTasks([]);
+      setTodos([]);
       setError(loadError instanceof Error ? loadError.message : "我的待办加载失败");
     } finally {
       setLoading(false);
@@ -74,126 +65,138 @@ export function MyTodosPage({ currentUser, currentUserError, permissions }: MyTo
 
   useEffect(() => {
     void loadTodos();
-  }, [permissions]);
+  }, []);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [roleFilter, sortDirection]);
+  const roleOptions = useMemo(
+    () => [
+      { label: "全部角色提示", value: "ALL" },
+      ...Array.from(new Set(todos.map((item) => item.roleHint)))
+        .filter(Boolean)
+        .map((roleHint) => ({ label: roleHint, value: roleHint })),
+    ],
+    [todos],
+  );
+
+  const typeOptions = useMemo(
+    () => [
+      { label: "全部模块", value: "ALL" },
+      ...Array.from(new Set(todos.map((item) => item.todoType))).map((type) => ({ label: type, value: type })),
+    ],
+    [todos],
+  );
+
+  const rows = useMemo<TodoRow[]>(() => {
+    const data = todos
+      .filter((item) => roleFilter === "ALL" || item.roleHint === roleFilter)
+      .filter((item) => typeFilter === "ALL" || item.todoType === typeFilter)
+      .map((item) => ({
+        ...item,
+        id: `${item.bizNo}-${item.taskNo || "NA"}-${item.roleHint}`,
+      }));
+    data.sort((left, right) => {
+      const leftSortNo = left.taskNo || left.bizNo;
+      const rightSortNo = right.taskNo || right.bizNo;
+      const compared = leftSortNo.localeCompare(rightSortNo);
+      return sortDirection === "asc" ? compared : -compared;
+    });
+    return data;
+  }, [roleFilter, sortDirection, todos, typeFilter]);
+
+  const columns = useMemo<SmsTableColumn<TodoRow>[]>(
+    () => [
+      {
+        key: "bizTitle",
+        title: "待办事项",
+        width: 260,
+        render: (record) => (
+          <div className="space-y-1">
+            <p className="font-medium text-slate-950">{record.bizTitle}</p>
+            <p className="text-xs text-slate-500">业务编号：{record.bizNo}</p>
+            {record.taskNo ? <p className="text-xs text-slate-500">任务编号：{record.taskNo}</p> : null}
+          </div>
+        ),
+      },
+      {
+        key: "module",
+        title: "来源模块",
+        width: 120,
+        render: (record) => (
+          <div className="space-y-1">
+            <p className="text-sm text-slate-700">{record.todoType}</p>
+            <p className="text-xs text-slate-500">{record.sourceNo && record.sourceNo !== record.bizNo ? `来源：${record.sourceNo}` : record.sourceType}</p>
+          </div>
+        ),
+      },
+      { key: "stage", title: "当前阶段", width: 150, render: (record) => resolveWorkbenchStageLabel(record) },
+      { key: "roleHint", title: "角色提示", width: 140, render: (record) => record.roleHint || "-" },
+      {
+        key: "status",
+        title: "状态",
+        width: 120,
+        render: (record) => <SmsStatusTag label={resolveWorkbenchStatusLabel(record)} tone={todoTone(record.status)} />,
+      },
+      { key: "dueDate", title: "到期时间", width: 140, render: (record) => (record.dueDate ? formatDateTime(record.dueDate) : "未设置") },
+      {
+        key: "action",
+        title: "操作",
+        width: 120,
+        align: "right",
+        render: (record) => (
+          <SmsButton type="primary" theme="light" size="small" onClick={() => (window.location.hash = `#${record.actionTarget}`)}>
+            {resolveWorkbenchActionLabel(record.actionTarget)}
+          </SmsButton>
+        ),
+      },
+    ],
+    [],
+  );
 
   return (
-    <div className="space-y-6 pb-20 lg:pb-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>我的待办</CardTitle>
-          <CardDescription>按当前用户在报告流转和整改闭环中的职责，汇总真正需要本人处理的事项。</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {currentUserError ? <div className="rounded-xl border border-warning/20 bg-warning/5 px-4 py-3 text-sm text-warning">当前用户加载异常：{currentUserError}</div> : null}
+    <div className="min-h-full bg-slate-50">
+      <div className="space-y-4 p-4">
+        <div className="grid gap-3 md:grid-cols-3">
+          {field("待办总数", todos.length)}
+          {field("报告流转类", todos.filter((item) => item.todoType === "REPORT").length)}
+          {field("整改/事件类", todos.filter((item) => item.todoType !== "REPORT").length)}
+        </div>
 
-          <div className="flex flex-col gap-3 lg:flex-row lg:justify-end">
-            <select className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}>
-              <option value="ALL">全部职责</option>
-              {Array.from(new Set(myTodos.map((item) => item.roleHint))).map((roleHint) => (
-                <option key={roleHint} value={roleHint}>
-                  {roleHint}
-                </option>
-              ))}
-            </select>
-            <select className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" value={sortDirection} onChange={(event) => setSortDirection(event.target.value as "asc" | "desc")}>
-              <option value="desc">编号降序</option>
-              <option value="asc">编号升序</option>
-            </select>
-            <Button variant="outline" onClick={() => void loadTodos()}>
-              <RefreshCcw className="size-4" />
-              刷新
-            </Button>
-          </div>
+        {currentUserError ? <div className="border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">当前用户加载异常：{currentUserError}</div> : null}
+        {error ? <div className="border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
 
-          {error ? <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-
-          <div className="grid gap-4 md:grid-cols-3">
-            <Card className="bg-secondary/30">
-              <CardContent className="pt-6">
-                <p className="text-muted-foreground text-sm">待办总数</p>
-                <p className="mt-2 text-3xl font-semibold">{myTodos.length}</p>
-              </CardContent>
-            </Card>
-            <Card className="bg-secondary/30">
-              <CardContent className="pt-6">
-                <p className="text-muted-foreground text-sm">报告流转类</p>
-                <p className="mt-2 text-3xl font-semibold">{myTodos.filter((item) => item.kind === "report").length}</p>
-              </CardContent>
-            </Card>
-            <Card className="bg-secondary/30">
-              <CardContent className="pt-6">
-                <p className="text-muted-foreground text-sm">整改闭环类</p>
-                <p className="mt-2 text-3xl font-semibold">{myTodos.filter((item) => item.kind === "rectification").length}</p>
-              </CardContent>
-            </Card>
-          </div>
-
-          {loading ? (
-            <div className="flex items-center gap-2 rounded-xl border bg-secondary/30 px-4 py-8 text-sm text-muted-foreground">
-              <LoaderCircle className="size-4 animate-spin" />
-              正在加载我的待办
-            </div>
-          ) : pagedTodos.length === 0 ? (
-            <div className="rounded-xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">当前没有匹配到个人待办。</div>
-          ) : (
-            <div className="space-y-4">
-              <div className="grid gap-4 xl:grid-cols-2">
-                {pagedTodos.map((item) => (
-                  <div key={item.key} className="rounded-2xl border bg-background p-5">
-                    <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="font-semibold">{item.title}</p>
-                        <p className="mt-1 text-sm text-slate-500">报告编号：{item.reportNo}</p>
-                        {item.taskNo ? <p className="mt-1 text-sm text-slate-500">任务编号：{item.taskNo}</p> : null}
-                      </div>
-                      <Badge variant={getStatusBadgeVariant(item.status)}>
-                        {item.kind === "report" ? getReportStatusLabel(item.status as never) : getRectificationStatusLabel(item.status as RectificationStatus)}
-                      </Badge>
-                    </div>
-                    <div className="grid gap-3 text-sm sm:grid-cols-2">
-                      <div>
-                        <p className="text-muted-foreground">职责视角</p>
-                        <p className="mt-1">{item.roleHint}</p>
-                      </div>
-                      <div>
-                        <p className="text-muted-foreground">当前阶段</p>
-                        <p className="mt-1">{item.kind === "report" ? getReportStageLabel(item.stage) : getRectificationStageLabel(item.stage)}</p>
-                      </div>
-                      <div>
-                        <p className="text-muted-foreground">{item.kind === "report" ? "提交时间" : "要求完成时间"}</p>
-                        <p className="mt-1">{item.dueDate ? formatDateTime(item.dueDate) : "未设置"}</p>
-                      </div>
-                    </div>
-                    <div className="mt-4">
-                      <Button variant="outline" onClick={() => (window.location.hash = item.actionHash)}>
-                        {item.actionLabel}
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
-                <span>
-                  共 {sortedTodos.length} 条，第 {currentPage} / {totalPages} 页
-                </span>
-                <div className="flex gap-2">
-                  <Button variant="outline" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>
-                    上一页
-                  </Button>
-                  <Button variant="outline" disabled={currentPage >= totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}>
-                    下一页
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        <section className="border border-slate-200 bg-white">
+          <SmsFilterBar
+            fields={[
+              { type: "select", key: "role", label: "角色提示", value: roleFilter, options: roleOptions, onChange: setRoleFilter },
+              { type: "select", key: "type", label: "来源模块", value: typeFilter, options: typeOptions, onChange: setTypeFilter },
+              {
+                type: "select",
+                key: "sort",
+                label: "排序",
+                value: sortDirection,
+                options: [
+                  { label: "编号降序", value: "desc" },
+                  { label: "编号升序", value: "asc" },
+                ],
+                onChange: (value) => setSortDirection(value as "asc" | "desc"),
+              },
+            ]}
+            actions={
+              <SmsButton type="tertiary" theme="light" icon={<RefreshCcw className="size-4" />} disabled={loading} onClick={() => void loadTodos()}>
+                刷新
+              </SmsButton>
+            }
+          />
+          <SmsTableToolbar meta={`共 ${rows.length} 条个人待办`} />
+          <SmsDataTable<TodoRow>
+            rowKey="id"
+            data={rows}
+            columns={columns}
+            loading={loading}
+            emptyText="当前没有匹配到个人待办。"
+            pagination={{ pageSize: 10, total: rows.length, showSizeChanger: false }}
+          />
+        </section>
+      </div>
     </div>
   );
 }
